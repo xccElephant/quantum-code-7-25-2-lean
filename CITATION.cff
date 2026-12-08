@@ -1,0 +1,22 @@
+cff-version: 1.2.0
+message: "If you use this Lean 4 proof, exact rational certificates, or independent verifier, please cite this work as below."
+type: software
+title: "No General ((7, 26, 2))_2 Quantum Error-Correcting Code Exists: A Machine-Checked Proof of 24 <= K_max^(2)(7, 2) <= 25"
+version: 1.0.0
+date-released: 2026-12-09
+license: MIT
+repository-code: "https://github.com/xccElephant/quantum-code-7-25-2-lean"
+authors:
+  - family-names: Xiang
+    given-names: Chucheng
+    email: xcc2020@mail.ustc.edu.cn
+    orcid: "https://orcid.org/0009-0000-3310-5528"
+keywords:
+  - quantum error-correcting codes
+  - Open Quantum Problem A49
+  - Rains shadow bound
+  - Terwilliger algebra
+  - semidefinite programming
+  - exact rational certificates
+  - Lean 4
+  - formal verification

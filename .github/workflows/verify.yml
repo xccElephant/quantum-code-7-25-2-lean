@@ -1,0 +1,130 @@
+name: Verify Exact Rational Certificates and Lean 4 Proof
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  verify-stdlib:
+    name: Pure-Stdlib Rational Verifier, SHA-256, and Lean Hygiene
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Verify SHA-256 checksums
+        run: sha256sum -c SHA256SUMS.txt
+
+      - name: Verify Lean 4 source hygiene (zero sorry/admit/native_decide/axiom/unsafe/ofReduceBool)
+        run: |
+          python3 - <<'PY'
+          import re
+          from pathlib import Path
+
+          def strip_lean_comments(text: str) -> str:
+              out = []
+              i, n = 0, len(text)
+              depth = 0
+              in_str = False
+              while i < n:
+                  if depth > 0:
+                      if text[i:i+2] == "/-":
+                          depth += 1
+                          i += 2
+                      elif text[i:i+2] == "-/":
+                          depth -= 1
+                          i += 2
+                      else:
+                          if text[i] == "\n":
+                              out.append("\n")
+                          i += 1
+                  elif in_str:
+                      if text[i] == "\\" and i + 1 < n:
+                          i += 2
+                      elif text[i] == '"':
+                          in_str = False
+                          i += 1
+                      else:
+                          i += 1
+                  else:
+                      if text[i:i+2] == "/-":
+                          depth = 1
+                          i += 2
+                      elif text[i:i+2] == "--":
+                          while i < n and text[i] != "\n":
+                              i += 1
+                      elif text[i] == '"':
+                          in_str = True
+                          i += 1
+                      else:
+                          out.append(text[i])
+                          i += 1
+              return "".join(out)
+
+          forbidden = [
+              ("sorry", re.compile(r"\bsorry\b")),
+              ("admit", re.compile(r"\badmit\b")),
+              ("native_decide", re.compile(r"\bnative_decide\b")),
+              ("axiom", re.compile(r"^\s*(?:private\s+|protected\s+)?axiom\b", re.MULTILINE)),
+              ("unsafe", re.compile(r"\bunsafe\b")),
+              ("ofReduceBool", re.compile(r"\bofReduceBool\b")),
+              ("implemented_by", re.compile(r"\bimplemented_by\b")),
+              ("@[extern]", re.compile(r"@\[extern\b")),
+          ]
+
+          lean_files = sorted(p for p in Path(".").rglob("*.lean") if ".lake" not in p.parts)
+          assert len(lean_files) == 66, f"Expected 66 .lean files, found {len(lean_files)}"
+          hits = []
+          for p in lean_files:
+              code = strip_lean_comments(p.read_text(encoding="utf-8"))
+              for name, pat in forbidden:
+                  if pat.search(code):
+                      hits.append((str(p), name))
+          assert not hits, f"Forbidden Lean tokens detected: {hits}"
+          print(f"[PASS] Lean hygiene audit clean across all {len(lean_files)} .lean files (0 forbidden tokens).")
+          PY
+
+      - name: Run standalone zero-float pure-stdlib verifier (40 exact rational LDL^T certs)
+        run: PYTHONDONTWRITEBYTECODE=1 python3 -u python-verifier/verify_general_k26_independent.py
+
+  verify-lean4:
+    name: Build Full Lean 4.36.0 + Mathlib Proof and Audit Axioms
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install elan and Lean 4.36.0 toolchain
+        run: |
+          curl https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh -sSf | sh -s -- -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+          "$HOME/.elan/bin/elan" toolchain install "$(cat lean-toolchain)"
+
+      - name: Fetch prebuilt Mathlib oleans
+        run: lake exe cache get
+
+      - name: Build core library (up to OqpA49.DualCert375)
+        run: lake build OqpA49.DualCert375
+
+      - name: Build all 38 kernel-checked Phase-2 box certificates sequentially (<= 8.7 GiB peak RSS)
+        run: lake build -j 1 OqpA49
+
+      - name: Verify axioms of all 16 exported theorems
+        run: |
+          lake env lean audit_axioms.lean | tee axioms.log
+          python3 - <<'PY'
+          from pathlib import Path
+          lines = [ln.strip() for ln in Path("axioms.log").read_text(encoding="utf-8").splitlines() if "depends on axioms:" in ln]
+          assert len(lines) == 16, f"Expected 16 audited theorems, got {len(lines)}"
+          allowed = "[propext, Classical.choice, Quot.sound]"
+          for ln in lines:
+              assert ln.endswith(allowed), f"Unexpected axioms: {ln}"
+          print(f"[PASS] All {len(lines)} exported theorems use strictly {allowed}.")
+          PY

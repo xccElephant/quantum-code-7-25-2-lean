@@ -1,0 +1,62 @@
+{
+  "title": "No General ((7, 26, 2))_2 Quantum Error-Correcting Code Exists: A Machine-Checked Proof of 24 <= K_max^(2)(7, 2) <= 25",
+  "upload_type": "publication",
+  "publication_type": "preprint",
+  "publication_date": "2026-12-09",
+  "creators": [
+    {
+      "name": "Xiang, Chucheng",
+      "orcid": "0009-0000-3310-5528"
+    }
+  ],
+  "description": "Preprint, complete first-principles Lean 4.36.0 + Mathlib formalization (66 files, 38,831 lines, 16 kernel-verified theorems, zero sorry, zero native_decide, strictly standard axioms [propext, Classical.choice, Quot.sound]), 40 exact rational LDL^T dual SDP certificates (2.43 MB compressed), and standalone pure-Python standard-library zero-float verifier proving unconditionally that no general ((7, 26, 2))_2 quantum error-correcting code exists (permitting arbitrary impure, degenerate, non-additive, non-CWS, and asymmetric codes). Combined with Rains's explicit ((7, 24, 2))_2 code, this establishes 24 <= K_max^(2)(7, 2) <= 25, breaking Rains's 27-year-old K <= 26 upper bound for Open Quantum Problem A49. Key ingredients: (1) an exact 6-term rational witness proving that purely 7-qubit 3-copy SDP hierarchies cannot beat 80/3 even for pure codes; (2) coupling to the 1-qubit partial-trace complement projection Q'_j to break K_pure < 26 and exclude max_j r_j <= 3/100 and >= 16/100; (3) weighted orthogonal reparameterization (Y_0, Y_1) eliminating r_1 identically from all 82 equalities of a 375-variable split-qubit model; (4) a constant-coefficient box SDP on [a,b]x[c,d] (b <= 1/3); and (5) a zero-gap 2D rational tiling of all 283 elementary cells by 38 closed boxes, verified both over Q (34,123 strictly positive exact rational LDL^T pivots in ~27 seconds) and in the Lean 4 kernel with a 461x worst-case residual safety margin.",
+  "keywords": [
+    "quantum error-correcting codes",
+    "Open Quantum Problem A49",
+    "Rains shadow bound",
+    "Terwilliger algebra",
+    "semidefinite programming",
+    "exact rational certificates",
+    "Lean 4",
+    "formal verification"
+  ],
+  "subjects": [
+    {
+      "term": "Quantum Physics (quant-ph)",
+      "identifier": "https://arxiv.org/list/quant-ph/recent",
+      "scheme": "url"
+    },
+    {
+      "term": "MSC 81P70: Quantum coding (general)",
+      "identifier": "https://zbmath.org/classification/?q=81P70",
+      "scheme": "url"
+    },
+    {
+      "term": "MSC 94B65: Bounds on codes",
+      "identifier": "https://zbmath.org/classification/?q=94B65",
+      "scheme": "url"
+    },
+    {
+      "term": "MSC 90C22: Semidefinite programming",
+      "identifier": "https://zbmath.org/classification/?q=90C22",
+      "scheme": "url"
+    },
+    {
+      "term": "MSC 68V20: Formalization of mathematics in connection with theorem provers",
+      "identifier": "https://zbmath.org/classification/?q=68V20",
+      "scheme": "url"
+    }
+  ],
+  "license": "MIT",
+  "access_right": "open",
+  "language": "eng",
+  "version": "1.0.0",
+  "related_identifiers": [
+    {
+      "identifier": "https://github.com/xccElephant/quantum-code-7-25-2-lean",
+      "relation": "isSupplementTo",
+      "scheme": "url"
+    }
+  ],
+  "notes": "AI-assisted coding and mathematical reasoning tools assisted with SDP exploration, rational certificate engineering, Lean 4 formalization, and manuscript preparation under human direction and review; every mathematical claim rests solely on complete proofs, the zero-dependency pure-Python rational verifier, and the kernel-checked Lean 4.36.0 + Mathlib proof artifact."
+}
