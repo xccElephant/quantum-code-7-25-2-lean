@@ -96,7 +96,7 @@ jobs:
   verify-lean4:
     name: Build Full Lean 4.36.0 + Mathlib Proof and Audit Axioms
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 180
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -110,11 +110,43 @@ jobs:
       - name: Fetch prebuilt Mathlib oleans
         run: lake exe cache get
 
-      - name: Build core library (up to OqpA49.DualCert375)
-        run: lake build OqpA49.DualCert375
+      - name: Configure swap space on runner
+        run: |
+          nproc
+          free -h
+          df -h / /mnt 2>/dev/null || df -h /
+          if [ "$(free -m | awk '/^Swap:/{print $2}')" -lt 8192 ]; then
+            SWAP_FILE=""
+            if [ -d /mnt ] && [ "$(df -BG --output=avail /mnt | tail -n1 | tr -dc '0-9')" -ge 10 ]; then
+              SWAP_FILE="/mnt/ci-swapfile"
+            elif [ "$(df -BG --output=avail / | tail -n1 | tr -dc '0-9')" -ge 14 ]; then
+              SWAP_FILE="/ci-swapfile"
+            fi
+            if [ -n "$SWAP_FILE" ]; then
+              sudo fallocate -l 8G "$SWAP_FILE"
+              sudo chmod 600 "$SWAP_FILE"
+              sudo mkswap "$SWAP_FILE"
+              sudo swapon "$SWAP_FILE"
+            fi
+          fi
+          free -h
 
-      - name: Build all 38 kernel-checked Phase-2 box certificates sequentially (<= 8.7 GiB peak RSS)
-        run: lake build -j 1 OqpA49
+      - name: Build core library and Phase-1 certificates sequentially
+        run: |
+          lake build OqpA49.LowerBound
+          lake build OqpA49.FastModel
+          lake build OqpA49.CertPure26
+          lake build OqpA49.CertGeneralLow26
+          lake build OqpA49.CertGeneralHigh26
+          lake build OqpA49.DualCert375
+
+      - name: Build all 38 kernel-checked Phase-2 box certificates sequentially
+        run: |
+          for i in $(seq -w 0 37); do
+            echo "=== Building OqpA49.BoxCerts.Box${i} ==="
+            lake build "OqpA49.BoxCerts.Box${i}"
+          done
+          lake build OqpA49
 
       - name: Verify axioms of all 16 exported theorems
         run: |
