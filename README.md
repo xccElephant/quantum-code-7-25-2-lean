@@ -1,8 +1,9 @@
 # No General $((7, 26, 2))_2$ Quantum Error-Correcting Code Exists: A Machine-Checked Proof of $24 \le K_{\max}^{(2)}(7, 2) \le 25$
 
 **Author:** Chucheng Xiang (`xcc2020@mail.ustc.edu.cn`, ORCID: [`0009-0000-3310-5528`](https://orcid.org/0009-0000-3310-5528))  
-**Preprint:** [`paper/paper.pdf`](paper/paper.pdf) ([LaTeX source](paper/paper.tex))  
-**Repository:** `https://github.com/xccElephant/quantum-code-7-25-2-lean` *(Zenodo DataCite DOI, aiXiv, and Hexagon links to be added upon release)*
+**Preprint:** [`paper/paper.pdf`](paper/paper.pdf) ([LaTeX source](paper/paper.tex)) · [aiXiv:2612.03139](https://aixiv.online/abs/2612.03139)  
+**Zenodo DOI:** [`10.5281/zenodo.25004278`](https://doi.org/10.5281/zenodo.25004278) (Concept DOI: [`10.5281/zenodo.25004277`](https://doi.org/10.5281/zenodo.25004277), [Record `25004278`](https://zenodo.org/records/25004278))  
+**Repository:** `https://github.com/xccElephant/quantum-code-7-25-2-lean`
 
 ---
 
@@ -130,7 +131,8 @@ See [`CITATION.cff`](CITATION.cff) or cite:
   year         = {2026},
   month        = dec,
   howpublished = {\url{https://github.com/xccElephant/quantum-code-7-25-2-lean}},
-  note         = {Preprint, Lean 4.36.0 formalization, and exact rational certificates, v1.0.0}
+  doi          = {10.5281/zenodo.25004278},
+  note         = {Preprint, Lean 4.36.0 formalization, and exact rational certificates, v1.0.0; aiXiv:2612.03139}
 }
 ```
 

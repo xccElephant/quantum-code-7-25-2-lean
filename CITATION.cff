@@ -4,6 +4,17 @@ type: software
 title: "No General ((7, 26, 2))_2 Quantum Error-Correcting Code Exists: A Machine-Checked Proof of 24 <= K_max^(2)(7, 2) <= 25"
 version: 1.0.0
 date-released: 2026-12-09
+doi: "10.5281/zenodo.25004278"
+identifiers:
+  - type: doi
+    value: "10.5281/zenodo.25004278"
+    description: "Zenodo v1.0.0 Version DOI"
+  - type: doi
+    value: "10.5281/zenodo.25004277"
+    description: "Zenodo Concept DOI (all versions)"
+  - type: url
+    value: "https://aixiv.online/abs/2612.03139"
+    description: "aiXiv:2612.03139 preprint"
 license: MIT
 repository-code: "https://github.com/xccElephant/quantum-code-7-25-2-lean"
 authors:
