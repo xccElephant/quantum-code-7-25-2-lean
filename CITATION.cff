@@ -2,8 +2,8 @@ cff-version: 1.2.0
 message: "If you use this Lean 4 proof, exact rational certificates, or independent verifier, please cite this work as below."
 type: software
 title: "No General ((7, 26, 2))_2 Quantum Error-Correcting Code Exists: A Machine-Checked Proof of 24 <= K_max^(2)(7, 2) <= 25"
-version: 1.0.0
-date-released: 2026-12-09
+version: 2.0.0
+date-released: 2026-12-27
 doi: "10.5281/zenodo.25004278"
 identifiers:
   - type: doi

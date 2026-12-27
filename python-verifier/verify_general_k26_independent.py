@@ -17,18 +17,32 @@ Verifies ALL FOUR pillars from first principles over Q and Q(i):
        - Phase-1 Cert A: r_1 in [0, 3/100]         (56-var LDL^T)
        - Phase-1 Cert B: r_1 in [16/100, 18/100]   (56-var LDL^T)
        - 38 Phase-2 Box Certs: covering ALL of {3/100 <= r_1 <= 16/100, 0 <= r_2 <= r_1, r_1^2 + r_2^2 <= 1/31}
-  4. Independent pure-Fraction LDL^T & exact 0/1 stationarity replay of ALL 40 certificates
-     (2 x 56-variable + 38 x 362-variable), plus the standalone pure-code certificate!
+  4. Independent pure-Fraction LDL^T & exact 0/1 stationarity replay of ALL 40 main general-code
+     proof certificates (2 x 56-variable + 38 x 375-variable, 34,123 strictly positive pivots),
+     plus the 1 standalone pure-code certificate (120 pivots; 41 certificates / 34,243 pivots total),
+     plus the auxiliary K = 80/3 3-copy wall witness (31/31 exact equalities, 360/360 exact Q PSD blocks).
 """
+import argparse
 import gzip
 import json
 import time
 from fractions import Fraction
+from itertools import combinations
 from math import comb, factorial
 from pathlib import Path
 
 Q0 = Fraction(0)
 Q1 = Fraction(1)
+
+
+class VerificationError(RuntimeError):
+    """Raised on any failed certificate, schema, tiling, or mathematical verification check."""
+
+
+def require(cond: bool, msg: str) -> None:
+    """Explicit verification check immune to Python -O / -OO assertion stripping."""
+    if not cond:
+        raise VerificationError(msg)
 
 
 # ---------------------------------------------------------------------------
@@ -133,17 +147,20 @@ def beta_fn(i, j, k, m, t):
 
 
 def independent_ldlt_check(M):
+    require(isinstance(M, list) and len(M) > 0, "Empty or non-list matrix in LDL^T check")
     n = len(M)
     for i in range(n):
+        require(isinstance(M[i], list) and len(M[i]) == n, f"Ragged row {i} in {n}x{n} matrix")
+    for i in range(n):
         for j in range(i + 1, n):
-            assert M[i][j] == M[j][i], f"Asymmetric Z at ({i},{j})"
+            require(M[i][j] == M[j][i], f"Asymmetric Z at ({i},{j})")
     L = [[Q0] * n for _ in range(n)]
     D = [Q0] * n
     for j in range(n):
         s = M[j][j]
         for k in range(j):
             s -= L[j][k] * L[j][k] * D[k]
-        assert s > 0, f"LDL^T pivot <= 0 at {j}: {float(s)}"
+        require(s > 0, f"LDL^T pivot <= 0 at {j}: {s}")
         D[j] = s
         L[j][j] = Q1
         for i in range(j + 1, n):
@@ -152,6 +169,126 @@ def independent_ldlt_check(M):
                 t -= L[i][k] * L[j][k] * D[k]
             L[i][j] = t / D[j]
     return D
+
+
+def exact_rational_psd_check(M, label=""):
+    """Exact rational PSD check over Q via rank-revealing Schur-complement congruence (allows rank deficiency)."""
+    require(isinstance(M, list) and len(M) > 0, f"{label}: empty or non-list matrix")
+    n = len(M)
+    for i in range(n):
+        require(isinstance(M[i], list) and len(M[i]) == n, f"{label}: ragged row {i}")
+    for i in range(n):
+        for j in range(i + 1, n):
+            require(M[i][j] == M[j][i], f"{label}: asymmetric at ({i},{j})")
+    A = [row[:] for row in M]
+    active = list(range(n))
+    rank = 0
+    while active:
+        piv = None
+        for i in active:
+            if A[i][i] < 0:
+                raise VerificationError(f"{label}: negative rational pivot {A[i][i]} at index {i}")
+            if A[i][i] > 0 and piv is None:
+                piv = i
+        if piv is None:
+            for i in active:
+                for j in active:
+                    require(A[i][j] == 0, f"{label}: zero diagonal with nonzero off-diagonal {A[i][j]} at ({i},{j})")
+            break
+        d_val = A[piv][piv]
+        active.remove(piv)
+        rank += 1
+        for i in active:
+            ai = A[i][piv]
+            if ai == 0:
+                continue
+            fac = ai / d_val
+            for j in active:
+                aj = A[piv][j]
+                if aj != 0:
+                    A[i][j] -= fac * aj
+    return rank
+
+
+def validate_and_parse_dual_cert(data, eq_map, ineq_map, blk_map, label):
+    """Strictly validate parallel fields, uniqueness, full matrix shapes, and positive-definite LDL^T.
+
+    Returns (verified_eqs, verified_ineqs, verified_blocks, n_pivots, min_pivot), where
+    verified_blocks is the SINGLE validated list reused for stationarity summation.
+    """
+    require(isinstance(data, dict), f"{label}: certificate root must be a JSON object")
+    required_lists = ("eq_names", "nu", "ineq_names", "lam", "block_names", "block_sizes", "Z_blocks")
+    for key in required_lists:
+        require(key in data and isinstance(data[key], list), f"{label}: missing or non-list field '{key}'")
+
+    eq_names = data["eq_names"]
+    nu_raw = data["nu"]
+    ineq_names = data["ineq_names"]
+    lam_raw = data["lam"]
+    block_names = data["block_names"]
+    block_sizes = data["block_sizes"]
+    z_blocks_raw = data["Z_blocks"]
+
+    require(len(eq_names) == len(nu_raw), f"{label}: len(eq_names)={len(eq_names)} != len(nu)={len(nu_raw)}")
+    require(len(ineq_names) == len(lam_raw), f"{label}: len(ineq_names)={len(ineq_names)} != len(lam)={len(lam_raw)}")
+    require(
+        len(block_names) == len(block_sizes) == len(z_blocks_raw),
+        f"{label}: block array length mismatch: names={len(block_names)}, sizes={len(block_sizes)}, Z_blocks={len(z_blocks_raw)}",
+    )
+
+    seen_eqs = set()
+    verified_eqs = []
+    for en, nv_s in zip(eq_names, nu_raw, strict=True):
+        require(isinstance(en, str), f"{label}: non-string eq_name {en!r}")
+        require(en not in seen_eqs, f"{label}: duplicate eq_name '{en}'")
+        require(en in eq_map, f"{label}: unknown eq_name '{en}'")
+        seen_eqs.add(en)
+        verified_eqs.append((en, Fraction(nv_s)))
+
+    seen_ineqs = set()
+    verified_ineqs = []
+    for iname, lv_s in zip(ineq_names, lam_raw, strict=True):
+        require(isinstance(iname, str), f"{label}: non-string ineq_name {iname!r}")
+        require(iname not in seen_ineqs, f"{label}: duplicate ineq_name '{iname}'")
+        require(iname in ineq_map, f"{label}: unknown ineq_name '{iname}'")
+        seen_ineqs.add(iname)
+        lv = Fraction(lv_s)
+        require(lv >= 0, f"{label}: negative inequality multiplier lam['{iname}'] = {lv}")
+        verified_ineqs.append((iname, lv))
+
+    seen_blks = set()
+    verified_blocks = []
+    total_pivs = 0
+    min_piv = None
+    for bname, sz_c, zm_raw in zip(block_names, block_sizes, z_blocks_raw, strict=True):
+        require(isinstance(bname, str), f"{label}: non-string block_name {bname!r}")
+        require(bname not in seen_blks, f"{label}: duplicate block_name '{bname}'")
+        require(bname in blk_map, f"{label}: unknown block_name '{bname}'")
+        seen_blks.add(bname)
+        sz_m, _ = blk_map[bname]
+        require(
+            isinstance(sz_c, int) and not isinstance(sz_c, bool) and sz_c == sz_m,
+            f"{label}: block '{bname}' declared size {sz_c!r} != model size {sz_m}",
+        )
+        require(
+            isinstance(zm_raw, list) and len(zm_raw) == sz_m,
+            f"{label}: block '{bname}' row count != {sz_m}",
+        )
+        zm = []
+        for r_idx, row_raw in enumerate(zm_raw):
+            require(
+                isinstance(row_raw, list) and len(row_raw) == sz_m,
+                f"{label}: block '{bname}' row {r_idx} length != {sz_m}",
+            )
+            zm.append([Fraction(s) for s in row_raw])
+        pivs = independent_ldlt_check(zm)
+        total_pivs += len(pivs)
+        for pv in pivs:
+            if min_piv is None or pv < min_piv:
+                min_piv = pv
+        verified_blocks.append((bname, sz_m, zm))
+
+    return verified_eqs, verified_ineqs, verified_blocks, total_pivs, min_piv
 
 
 def lin_comb(terms):
@@ -176,7 +313,7 @@ def verify_rains_lower_bound():
             else: PH[(a, b)] = (Q0, -Q1)
     def pmul(s1, s2):
         ph = (Q1, Q0); res = []
-        for a, b in zip(s1, s2): ph = c_mul(ph, PH[(a, b)]); res.append(a ^ b)
+        for a, b in zip(s1, s2, strict=True): ph = c_mul(ph, PH[(a, b)]); res.append(a ^ b)
         return ph, tuple(res)
     def amul(d1, d2):
         out = {}
@@ -206,26 +343,367 @@ def verify_rains_lower_bound():
     P7 = {}
     for U in [(0,0,0,0,0,0,0),(1,0,0,0,0,1,0),(2,0,0,0,0,2,0),(3,0,0,0,0,3,0)]:
         for k7, v7 in Pb.items():
-            anti = sum(1 for a, b in zip(U, k7) if a != 0 and b != 0 and a != b)
+            anti = sum(1 for a, b in zip(U, k7, strict=True) if a != 0 and b != 0 and a != b)
             sgn = -Q1 if (anti % 2 == 1) else Q1
             nv = c_add(P7.get(k7, (Q0, Q0)), c_scale(v7, sgn))
             if nv == (Q0, Q0): P7.pop(k7, None)
             else: P7[k7] = nv
-    assert all(v[1] == 0 for v in P7.values())
-    assert P7[(0,) * 7][0] * 128 == 24
-    assert amul(P7, P7) == P7
+    require(all(v[1] == 0 for v in P7.values()), "Rains P7 has nonzero imaginary coefficient")
+    require(P7[(0,) * 7][0] * 128 == 24, "Rains P7 trace != 24")
+    require(amul(P7, P7) == P7, "Rains P7 is not idempotent")
     for site in range(7):
         for p in (1, 2, 3):
             E = {tuple(p if q == site else 0 for q in range(7)): (Q1, Q0)}
-            assert len(amul(amul(P7, E), P7)) == 0
+            require(len(amul(amul(P7, E), P7)) == 0, f"Rains P7 weight-1 KL failed at site {site}, p={p}")
     print(f"[1. LOWER BOUND K >= 24] Rains ((7,24,2))_2 verified in exact Q(i) Pauli algebra ({time.time()-t0:.2f}s)")
 
 
 # ---------------------------------------------------------------------------
-# 3. Independent 362-variable Box Model Reconstructor (100% Pure Fraction!)
+# 2B. Auxiliary Exact Q Verification of the 3-Copy Wall at K = 80/3 (Theorem 3.1)
+#     NOTE: The main K = 26 exclusion proof does NOT depend on this auxiliary check.
+# ---------------------------------------------------------------------------
+DEFAULT_WALL_80_3_WITNESS = {
+    (7, 0, 0, 0, 0): Q1,
+    (1, 0, 0, 6, 0): Fraction(1, 5),
+    (0, 0, 0, 7, 0): Fraction(12, 5),
+    (0, 1, 1, 1, 4): Fraction(1, 125),
+    (0, 0, 0, 1, 6): Fraction(-12, 25),
+    (1, 0, 0, 0, 6): Fraction(4, 25),
+}
+
+
+def verify_auxiliary_3copy_wall_80_3(R_SW, R_CY, witness_terms=None):
+    """Verify the 6-term exact rational K=80/3 witness over Q in the raw orbit-averaged
+    trace-moment convention x_7(n0,n1,n2,n3,n4) = (1/multinom) sum_f Tr(P^{otimes 3} E_f):
+      - Exact idempotency sum_w A_w/K^2 = 1 + 7/5 + 12/5 = 24/5 = 128/K;
+      - All 31/31 linear equalities (idempotency, lifted 1- and 2-error KL, purity) = 0/1;
+      - All 200/200 Schur-Weyl spin-J operator/complementary/Theta_3-PPT blocks exact Q PSD;
+      - All 160/160 Terwilliger Gamma and shadow-Gamma blocks exact Q PSD.
+    """
+    t0 = time.time()
+    K = Fraction(80, 3)
+    K3 = K ** 3
+    if witness_terms is None:
+        witness_terms = DEFAULT_WALL_80_3_WITNESS
+
+    c7_list = []
+    for n4 in range(0, 8, 2):
+        for n0 in range(8 - n4):
+            rem = 7 - n4 - n0
+            for n1 in range(rem + 1):
+                for n2 in range(n1, rem - n1 + 1):
+                    n3 = rem - n1 - n2
+                    if n3 >= n2:
+                        c7_list.append((n0, n1, n2, n3, n4))
+    c7_idx = {t: i for i, t in enumerate(c7_list)}
+    require(len(c7_list) == 56, "Expected 56 canonical 7-qubit tuples")
+
+    def to_c7(t):
+        s1, s2, s3 = sorted((t[1], t[2], t[3]))
+        return c7_idx[(t[0], s1, s2, s3, t[4])]
+
+    x_vec = [Q0] * 56
+    for tup, cf in witness_terms.items():
+        require(tup in c7_idx, f"Unknown 7-qubit tuple in wall witness: {tup}")
+        x_vec[c7_idx[tup]] = K3 * Fraction(cf)
+
+    # Check exact Shor-Laflamme idempotency sum_w A_w/K^2 = 128/K = 24/5
+    aw_sum = sum(Fraction(comb(7, w)) * x_vec[c7_idx[(7 - w, 0, 0, w, 0)]] / K3 for w in range(8))
+    require(aw_sum == Fraction(128, 1) / K and aw_sum == Fraction(24, 5),
+            f"Wall witness sum(A_w/K^2) = {aw_sum}, expected 24/5")
+
+    # Build and verify all 31 linear equalities
+    def pprod(vecs):
+        poly = {(0, 0, 0, 0, 0): (Q1, Q0)}
+        for vq in vecs:
+            nz = [(a, vq[a]) for a in range(5) if vq[a] != (Q0, Q0)]
+            np_ = {}
+            for k, pv in poly.items():
+                for a, vv in nz:
+                    nk = (k[0] + (a == 0), k[1] + (a == 1), k[2] + (a == 2), k[3] + (a == 3), k[4] + (a == 4))
+                    np_[nk] = c_add(np_.get(nk, (Q0, Q0)), c_mul(pv, vv))
+            poly = {k: val for k, val in np_.items() if val != (Q0, Q0)}
+        re_d, im_d = {}, {}
+        for k, (pr, pi) in poly.items():
+            if k[4] % 2 != 0:
+                continue
+            c = to_c7(k)
+            if pr != 0:
+                re_d[c] = re_d.get(c, Q0) + pr
+            if pi != 0:
+                im_d[c] = im_d.get(c, Q0) + pi
+        return {k: val for k, val in re_d.items() if val != 0}, {k: val for k, val in im_d.items() if val != 0}
+
+    def ev(a):
+        return [(Q1 if b == a else Q0, Q0) for b in range(5)]
+
+    eq_map = {"trace_K3": ({c7_idx[(7, 0, 0, 0, 0)]: Q1}, K3)}
+    for w in range(8):
+        sr, _ = pprod([R_SW[0]] * (7 - w) + [R_SW[3]] * w)
+        ir, _ = pprod([ev(0)] * (7 - w) + [ev(3)] * w)
+        r = {c: K * sr.get(c, Q0) - ir.get(c, Q0) for c in set(sr) | set(ir)}
+        r = {c: val for c, val in r.items() if val != 0}
+        if r:
+            eq_map[f"idem_w{w}"] = (r, Q0)
+    for an, aa in [("E1", 1), ("E2", 2), ("E4", 4)]:
+        for w in range(7):
+            sr, si = pprod([R_SW[aa]] + [R_SW[0]] * (6 - w) + [R_SW[3]] * w)
+            ir, ii = pprod([ev(aa)] + [ev(0)] * (6 - w) + [ev(3)] * w)
+            for pn, sd, id_ in [("re", sr, ir), ("im", si, ii)]:
+                r = {c: K * sd.get(c, Q0) - id_.get(c, Q0) for c in set(sd) | set(id_)}
+                r = {c: val for c, val in r.items() if val != 0}
+                if r:
+                    eq_map[f"kl1_{an}_w{w}_{pn}"] = (r, Q0)
+    sr, si = pprod([R_CY[2], R_CY[3]] + [R_CY[0]] * 5)
+    ir, ii = pprod([ev(2), ev(3)] + [ev(0)] * 5)
+    for pn, sd, id_ in [("re", sr, ir), ("im", si, ii)]:
+        r = {c: (K ** 2) * sd.get(c, Q0) - id_.get(c, Q0) for c in set(sd) | set(id_)}
+        r = {c: val for c, val in r.items() if val != 0}
+        if r:
+            eq_map[f"kl2_diff_{pn}"] = (r, Q0)
+    for c, t in enumerate(c7_list):
+        if t[1] + t[2] + t[4] == 1 or t[1] + t[3] + t[4] == 1 or t[2] + t[3] + t[4] == 1:
+            eq_map[f"pure_{t[0]}_{t[1]}_{t[2]}_{t[3]}_{t[4]}"] = ({c: Q1}, Q0)
+
+    require(len(eq_map) == 31, f"Expected 31 wall equalities, got {len(eq_map)}")
+    for ename, (row, rhs) in eq_map.items():
+        res = sum(cf * x_vec[c] for c, cf in row.items()) - rhs
+        require(res == 0, f"Wall equality '{ename}' failed: residual={res}")
+
+    # Verify all 160 Terwilliger Gamma & shadow-Gamma blocks (8 families x 20 blocks)
+    def parse_op(s):
+        if s == "P": return [(Q1, "P")]
+        if s == "Pt": return [(Q1, "Pt")]
+        if s == "Q": return [(Q1, "I"), (-Q1, "P")]
+        if s == "Qt": return [(Q1, "I"), (-Q1, "Pt")]
+        raise VerificationError(f"Unknown operator tag {s}")
+
+    terw_fams = [
+        ("P", "P", "P"), ("P", "P", "Pt"),
+        ("P", "P", "Q"), ("P", "P", "Qt"),
+        ("Q", "Q", "P"), ("Q", "Q", "Pt"),
+        ("Q", "Q", "Q"), ("Q", "Q", "Qt"),
+    ]
+    n_terw = 0
+    for ct in terw_fams:
+        terms_ct = [
+            (s1 * s2 * s3, (b1, b2, b3))
+            for s1, b1 in parse_op(ct[0])
+            for s2, b2 in parse_op(ct[1])
+            for s3, b3 in parse_op(ct[2])
+        ]
+        for a in range(8):
+            for k in range(a, (7 + a) // 2 + 1):
+                ilo, ihi = k, 7 + a - k
+                sz = ihi - ilo + 1
+                M = [[Q0] * sz for _ in range(sz)]
+                for i in range(ilo, ihi + 1):
+                    for j in range(ilo, ihi + 1):
+                        val = Q0
+                        for t in range(max(a, i + j - 7), min(i, j) + 1):
+                            bv = beta_fn(i - a, j - a, k - a, 7 - a, t - a)
+                            if bv == 0:
+                                continue
+                            for p in range(0, t + 1):
+                                if (t - p) % 2 != 0:
+                                    continue
+                                sv = sum(
+                                    ((-1) ** (a - g)) * comb(a, g) * comb(t - a, p - g) * (2 ** (t - a - p + g))
+                                    for g in range(max(0, p - (t - a)), min(a, p) + 1)
+                                )
+                                if sv == 0:
+                                    continue
+                                n0, n1, n2, n3, n4 = 7 - (i + j - t), p, i - t, j - t, t - p
+                                cc = (n1 + n2 + n4, n1 + n3 + n4, n2 + n3 + n4)
+                                c = to_c7((n0, n1, n2, n3, n4))
+                                sgn4 = -1 if (n4 // 2) % 2 == 1 else 1
+                                tal = Fraction(bv * sv, 3 ** t) * Fraction(sgn4, (3 ** (n1 + n2 + n3)) * (6 ** n4))
+                                tot_cf = Q0
+                                for sgn, bs in terms_ct:
+                                    if any(bs[q] == "I" and cc[q] > 0 for q in range(3)):
+                                        continue
+                                    pt_s = 1
+                                    for q in range(3):
+                                        if bs[q] == "Pt" and (cc[q] % 2 == 1):
+                                            pt_s = -pt_s
+                                    nI = sum(1 for b_ in bs if b_ == "I")
+                                    tot_cf += sgn * pt_s * ((Fraction(128) / K) ** nI)
+                                val += tal * tot_cf * x_vec[c]
+                        M[i - ilo][j - ilo] = val
+                exact_rational_psd_check(M, f"Wall TERW {ct} a={a} k={k}")
+                n_terw += 1
+    require(n_terw == 160, f"Expected 160 Terwilliger blocks, checked {n_terw}")
+
+    # Verify all 200 Schur-Weyl spin-J operator, complementary, and Theta_3-PPT blocks (10 families x 20 blocks)
+    def poly_binom_diff(n_plus, n_minus, k_minus):
+        s = 0
+        for r in range(max(0, k_minus - n_plus), min(n_minus, k_minus) + 1):
+            s += ((-1) ** r) * comb(n_minus, r) * comb(n_plus, k_minus - r)
+        return s
+
+    def build_vj_basis(L, J2):
+        s = (L - J2) // 2
+        singlet_part = {0: 1}
+        for pair in range(s):
+            b0, b1 = 2 * pair, 2 * pair + 1
+            nxt = {}
+            for mask, cf in singlet_part.items():
+                nxt[mask | (1 << b1)] = nxt.get(mask | (1 << b1), 0) + cf
+                nxt[mask | (1 << b0)] = nxt.get(mask | (1 << b0), 0) - cf
+            singlet_part = nxt
+        basis = []
+        tail_qubits = list(range(2 * s, L))
+        for t in range(J2 + 1):
+            vec = {}
+            for comb_q in combinations(tail_qubits, t):
+                tmask = 0
+                for q in comb_q:
+                    tmask |= (1 << q)
+                for smask, scf in singlet_part.items():
+                    vec[smask | tmask] = scf
+            basis.append(vec)
+        return basis
+
+    vec_P32 = [Fraction(1, 2), Fraction(1, 6), Fraction(1, 6), Fraction(1, 6), Q0]
+    vec_I2 = [Fraction(1, 2), Fraction(-1, 6), Fraction(-1, 6), Fraction(-1, 6), Q0]
+    vec_Z2 = [Q0, Fraction(1, 3), Fraction(-1, 6), Fraction(-1, 6), Q0]
+    vec_Xh = [Q0, Q0, Fraction(1, 2), Fraction(-1, 2), Q0]
+    vec_E4 = [Q0, Q0, Q0, Q0, Q1]
+
+    def poly_real_prod(site_vecs):
+        poly = {(0, 0, 0, 0, 0): Q1}
+        for vq in site_vecs:
+            nz = [(idx, cf) for idx, cf in enumerate(vq) if cf != 0]
+            np_ = {}
+            for k, pv in poly.items():
+                for idx, cf in nz:
+                    nk = (k[0] + (idx == 0), k[1] + (idx == 1), k[2] + (idx == 2), k[3] + (idx == 3), k[4] + (idx == 4))
+                    np_[nk] = np_.get(nk, Q0) + pv * cf
+            poly = {k: val for k, val in np_.items() if val != 0}
+        return poly
+
+    exp_polys = {}
+    for L in range(8):
+        kP = 7 - L
+        for d in range(0, L + 1, 2):
+            for a in range(L - d + 1):
+                for b in range(L - d - a + 1):
+                    c = L - d - a - b
+                    exp_polys[(kP, a, b, c, d)] = poly_real_prod(
+                        [vec_P32] * kP + [vec_I2] * a + [vec_Z2] * b + [vec_Xh] * c + [vec_E4] * d
+                    )
+
+    sw_tables = {}
+    for L in range(8):
+        for J2 in range(L % 2, L + 1, 2):
+            basis = build_vj_basis(L, J2)
+            sz = J2 + 1
+            pair_wt = [[{} for _ in range(sz)] for _ in range(sz)]
+            for t in range(sz):
+                for tp in range(sz):
+                    pw = pair_wt[t][tp]
+                    for m1, cf1 in basis[t].items():
+                        for m2, cf2 in basis[tp].items():
+                            n01 = ((~m1) & m2).bit_count()
+                            n10 = (m1 & (~m2)).bit_count()
+                            n11 = (m1 & m2).bit_count()
+                            n00 = L - n01 - n10 - n11
+                            key = (n00, n11, n01, n10)
+                            pw[key] = pw.get(key, 0) + cf1 * cf2
+            tbl = {}
+            for d in range(0, L + 1, 2):
+                for a in range(L - d + 1):
+                    for b in range(L - d - a + 1):
+                        c = L - d - a - b
+                        mat = [[0] * sz for _ in range(sz)]
+                        nz = False
+                        for t in range(sz):
+                            for tp in range(sz):
+                                acc = 0
+                                for (n00, n11, n01, n10), wt in pair_wt[t][tp].items():
+                                    if n00 + n11 != a + b or n01 + n10 != c + d:
+                                        continue
+                                    cz = poly_binom_diff(n00, n11, b)
+                                    if cz == 0:
+                                        continue
+                                    cy = ((-1) ** (d // 2)) * poly_binom_diff(n10, n01, d)
+                                    if cy == 0:
+                                        continue
+                                    acc += wt * cz * cy
+                                if acc != 0:
+                                    mat[t][tp] = acc
+                                    nz = True
+                        if nz:
+                            tbl[(a, b, c, d)] = mat
+            sw_tables[(L, J2)] = tbl
+
+    sw_families = [
+        ("PPP", ("P", "P", "P"), None),
+        ("PPQ", ("P", "P", "Q"), None),
+        ("PQQ", ("P", "Q", "Q"), None),
+        ("QQQ", ("Q", "Q", "Q"), None),
+        ("PPP_T3", ("P", "P", "P"), 2),
+        ("PPQ_T3", ("P", "P", "Q"), 2),
+        ("PPQ_T1", ("P", "P", "Q"), 0),
+        ("PQQ_T3", ("P", "Q", "Q"), 2),
+        ("PQQ_T1", ("P", "Q", "Q"), 0),
+        ("QQQ_T3", ("Q", "Q", "Q"), 2),
+    ]
+
+    def eval_x_fam(tup, op_triple, th):
+        n0, n1, n2, n3, n4 = tup
+        cc = (n1 + n2 + n4, n1 + n3 + n4, n2 + n3 + n4)
+        tsgn = -1 if (th is not None and cc[th] % 2 == 1) else 1
+        def exp(o):
+            return [(1, "P")] if o == "P" else [(1, "I"), (-1, "P")]
+        val = Q0
+        xp = x_vec[to_c7(tup)]
+        for s1, b1 in exp(op_triple[0]):
+            for s2, b2 in exp(op_triple[1]):
+                for s3, b3 in exp(op_triple[2]):
+                    bs = (b1, b2, b3)
+                    if any(bs[q] == "I" and cc[q] > 0 for q in range(3)):
+                        continue
+                    nI = sum(1 for b_ in bs if b_ == "I")
+                    val += Fraction(s1 * s2 * s3 * tsgn) * ((Fraction(128) / K) ** nI) * xp
+        return val
+
+    n_sw = 0
+    for fname, op_tr, th in sw_families:
+        mfam = {key: sum(cf * eval_x_fam(tup, op_tr, th) for tup, cf in poly.items()) for key, poly in exp_polys.items()}
+        for (L, J2), tbl in sw_tables.items():
+            kP = 7 - L
+            sz = J2 + 1
+            M = [[Q0] * sz for _ in range(sz)]
+            for (a, b, c, d), imat in tbl.items():
+                mv = mfam[(kP, a, b, c, d)]
+                if mv == 0:
+                    continue
+                for t in range(sz):
+                    for tp in range(sz):
+                        iv = imat[t][tp]
+                        if iv == 0:
+                            continue
+                        exp3_2 = (t % 2) + (tp % 2) - c - d
+                        require(exp3_2 % 2 == 0, f"Wall SW {fname} L={L} 2J={J2}: odd sqrt(3) power")
+                        exp3 = exp3_2 // 2
+                        fac3 = Fraction(3 ** exp3) if exp3 >= 0 else Fraction(1, 3 ** (-exp3))
+                        M[t][tp] += mv * fac3 * Fraction(iv, 2 ** d)
+            exact_rational_psd_check(M, f"Wall SW {fname} L={L} 2J={J2}")
+            n_sw += 1
+    require(n_sw == 200, f"Expected 200 Schur-Weyl blocks, checked {n_sw}")
+    print(
+        f"[2B. AUXILIARY 3-COPY WALL K=80/3] 6-term witness verified in exact Q: "
+        f"sum(A_w/K^2)=24/5=128/K, 31/31 equalities=0/1, 360/360 PSD blocks "
+        f"(200 Schur-Weyl + 160 Terwilliger) exact PSD ({time.time()-t0:.2f}s)"
+    )
+
+
+# ---------------------------------------------------------------------------
+# 3. Independent 375-variable Box Model Reconstructor (100% Pure Fraction!)
 # ---------------------------------------------------------------------------
 class IndependentBoxModel:
-    """From-scratch pure-Fraction reconstruction of all 362-var equations, inequalities, and PSD blocks."""
+    """From-scratch pure-Fraction reconstruction of all 375-var equations, inequalities, and PSD blocks."""
     def __init__(self, R_SW, R_CY):
         self.R_SW = R_SW
         self.R_CY = R_CY
@@ -242,7 +720,7 @@ class IndependentBoxModel:
                         n3 = rem - n1 - n2
                         if n3 >= n2: self.c7_list.append((n0, n1, n2, n3, n4))
         self.c7_idx = {t: i for i, t in enumerate(self.c7_list)}
-        assert len(self.c7_list) == 56
+        require(len(self.c7_list) == 56, "Expected 56 canonical 7-qubit tuples")
 
         # 6-qubit tuples: all even-n4 (all6), S3 (39), (12)-sym even-n4 (74), (12)-sym odd-n4 (55)
         self.all6 = []
@@ -281,16 +759,16 @@ class IndependentBoxModel:
         self.mxx_idx = {t: i for i, t in enumerate(self.mxx6)}
         self.mxy_idx = {t: i for i, t in enumerate(self.mxy6)}
 
-        # Global 362-var offsets
+        # Global 375-var offsets
         self.off_000 = 0
         self.off_001 = len(self.s3_6)                          # 39
-        self.off_110 = self.off_001 + len(self.s12_6)          # 113
-        self.off_111 = self.off_110 + len(self.s12_6)          # 187
-        self.off_xy  = self.off_111 + len(self.s3_6)           # 226
-        self.off_xx  = self.off_xy + 7                         # 233
-        self.off_xym = self.off_xx + len(self.mxx6)            # 307
+        self.off_110 = self.off_001 + len(self.s12_6)          # 119
+        self.off_111 = self.off_110 + len(self.s12_6)          # 199
+        self.off_xy  = self.off_111 + len(self.s3_6)           # 238
+        self.off_xx  = self.off_xy + 7                         # 245
+        self.off_xym = self.off_xx + len(self.mxx6)            # 325
         self.num_vars = self.off_xym + len(self.mxy6)          # 375
-        assert self.num_vars == 375
+        require(self.num_vars == 375, f"Expected 375 variables, got {self.num_vars}")
 
         # Precompute Terwilliger specs on 6 and 7 qubits
         self.terw7_even = self._build_terw_specs(7, even_only=True)
@@ -447,7 +925,7 @@ class IndependentBoxModel:
                 row = {}
                 for key, (pr, pi) in poly.items():
                     if key[4] % 2 != 0: continue
-                    assert pi == 0
+                    require(pi == 0, f"Nonzero imaginary part in orthogonality row {tag}_w{w}")
                     g = self.v_triple(*bs, key)
                     row[g] = row.get(g, Q0) + pr
                 row = {k: v for k, v in row.items() if v != 0}
@@ -556,7 +1034,7 @@ class IndependentBoxModel:
         for w in range(8):
             sr, si = poly_c7([self.R_SW[0]]*(7-w) + [self.R_SW[3]]*w)
             ir, _  = poly_c7([e_vec(0)]*(7-w) + [e_vec(3)]*w)
-            assert not si
+            require(not si, f"Unexpected imaginary part in idem_w{w}")
             r7 = {c: K*sr.get(c, Q0) - ir.get(c, Q0) for c in set(sr)|set(ir)}
             r7 = {c: v for c, v in r7.items() if v != 0}
             if r7: map_eq7(f"idem_w{w}", r7, Q0)
@@ -581,7 +1059,7 @@ class IndependentBoxModel:
             out = {}
             for k, (pr, pi) in p.items():
                 if k[4] % 2 != 0: continue
-                assert pi == 0
+                require(pi == 0, f"Unexpected imaginary part in trace_row6({pwr})")
                 s1, s2, s3 = sorted((k[1], k[2], k[3]))
                 cm = self.s3_idx[(k[0], s1, s2, s3, k[4])]
                 out[cm] = out.get(cm, Q0) + pr
@@ -862,10 +1340,36 @@ class IndependentBoxModel:
         return ineqs, blks
 
 
-def verify_phase1_56var_cert(cert_path: Path, R_SW, R_CY):
-    """Independent replay of a 56-var Phase-1 certificate (pure, rho<=0.03, or rho in [0.16,0.18])."""
-    data = json.loads(cert_path.read_text())
-    K = Fraction(data["K"]); rho_lo = Fraction(data["rho_lo"]); rho_hi = Fraction(data["rho_hi"]); pure = bool(data["pure"])
+def verify_phase1_56var_cert(
+    cert_path: Path,
+    R_SW,
+    R_CY,
+    *,
+    expected_K: Fraction,
+    expected_pure: bool,
+    expected_rho_lo: Fraction,
+    expected_rho_hi: Fraction,
+):
+    """Independent replay of a 56-var Phase-1 certificate with explicit target/schema binding."""
+    label = cert_path.name
+    data = json.loads(cert_path.read_text(encoding="utf-8"))
+    require(isinstance(data, dict), f"{label}: root must be a JSON object")
+    require(
+        isinstance(data.get("n"), int) and not isinstance(data.get("n"), bool) and data["n"] == 7,
+        f"{label}: expected n=7, got {data.get('n')!r}",
+    )
+    require("K" in data and "pure" in data and "rho_lo" in data and "rho_hi" in data and "dual_obj" in data,
+            f"{label}: missing required header field")
+    require(isinstance(data["pure"], bool), f"{label}: 'pure' must be a boolean")
+    K = Fraction(data["K"])
+    rho_lo = Fraction(data["rho_lo"])
+    rho_hi = Fraction(data["rho_hi"])
+    pure = data["pure"]
+    require(K == expected_K, f"{label}: expected K={expected_K}, got {K}")
+    require(pure is expected_pure, f"{label}: expected pure={expected_pure}, got {pure}")
+    require(rho_lo == expected_rho_lo, f"{label}: expected rho_lo={expected_rho_lo}, got {rho_lo}")
+    require(rho_hi == expected_rho_hi, f"{label}: expected rho_hi={expected_rho_hi}, got {rho_hi}")
+    require(Q0 <= rho_lo <= rho_hi, f"{label}: invalid interval [{rho_lo}, {rho_hi}]")
     # Build 56-var model from scratch
     c7_list = []
     for n4 in range(0, 8, 2):
@@ -981,33 +1485,76 @@ def verify_phase1_56var_cert(cert_path: Path, R_SW, R_CY):
                             vm[c][i-ilo][j-ilo] += cf
             blk_map[f"TERW6_T_T_R_a{a}_k{k}"] = (sz, vm)
 
-    nu = [Fraction(s) for s in data["nu"]]
-    lam = [Fraction(s) for s in data["lam"]]
-    Z_blks = [[[Fraction(s) for s in r] for r in Zm] for Zm in data["Z_blocks"]]
-    obj = sum(nv * eq_map[en][1] for en, nv in zip(data["eq_names"], nu))
-    assert obj == Fraction(data["dual_obj"]) and obj > 0
-    assert all(lv >= 0 for lv in lam)
-    n_piv = sum(len(independent_ldlt_check(Zm)) for Zm in Z_blks)
+    verified_eqs, verified_ineqs, verified_blocks, n_piv, _ = validate_and_parse_dual_cert(
+        data, eq_map, ineq_map, blk_map, label
+    )
+    obj = sum((nv * eq_map[en][1] for en, nv in verified_eqs), Q0)
+    require(obj == Fraction(data["dual_obj"]) and obj > 0, f"{label}: dual objective check failed ({obj})")
     for c in range(56):
         acc = Q0
-        for en, nv in zip(data["eq_names"], nu):
+        for en, nv in verified_eqs:
             if c in eq_map[en][0]: acc += nv * eq_map[en][0][c]
-        for iname, lv in zip(data["ineq_names"], lam):
+        for iname, lv in verified_ineqs:
             if c in ineq_map[iname]: acc += lv * ineq_map[iname][c]
-        for bname, Zm in zip(data["block_names"], Z_blks):
-            sz, vm = blk_map[bname]
+        for bname, sz, Zm in verified_blocks:
+            _, vm = blk_map[bname]
             if c in vm:
                 fm = vm[c]
                 for r in range(sz):
                     for col in range(sz):
                         if fm[r][col] != 0: acc += Zm[r][col] * fm[r][col]
-        assert acc == 0, f"56-var stationarity fail at {c}"
+        require(acc == 0, f"{label}: 56-var stationarity fail at {c}: {acc}")
     return rho_lo, rho_hi, float(obj), n_piv
 
 
-def main():
+def verify_single_box_cert(cf: Path, model: IndependentBoxModel):
+    """Strictly verify a single Phase-2 375-variable box certificate with zero silent truncation."""
+    label = cf.name
+    with gzip.open(cf, "rt", encoding="utf-8") as gz:
+        data = json.load(gz)
+    require(isinstance(data, dict), f"{label}: certificate root must be a JSON object")
+    require(
+        isinstance(data.get("n"), int) and not isinstance(data.get("n"), bool) and data["n"] == 7,
+        f"{label}: expected n=7, got {data.get('n')!r}",
+    )
+    require("K" in data and Fraction(data["K"]) == Fraction(26), f"{label}: expected K=26")
+    for key in ("a", "b", "c", "d", "dual_obj"):
+        require(key in data, f"{label}: missing required field '{key}'")
+    a, b, c, d = Fraction(data["a"]), Fraction(data["b"]), Fraction(data["c"]), Fraction(data["d"])
+    require(Q0 <= a <= b <= Fraction(1, 3), f"{label}: monotonicity precondition b <= 1/3 violated!")
+    require(Q0 <= c <= d <= b, f"{label}: box ordering violated!")
+    ineq_map, blk_map = model.build_box_specific(a, b, c, d)
+
+    verified_eqs, verified_ineqs, verified_blocks, box_pivs, min_p = validate_and_parse_dual_cert(
+        data, model.eq_map, ineq_map, blk_map, label
+    )
+    obj = sum((nv * model.eq_map[en][1] for en, nv in verified_eqs), Q0)
+    require(obj == Fraction(data["dual_obj"]) and obj > 0, f"{label}: obj fail ({obj})")
+
+    for col in range(375):
+        acc = Q0
+        for en, nv in verified_eqs:
+            row, _ = model.eq_map[en]
+            if col in row: acc += nv * row[col]
+        for iname, lv in verified_ineqs:
+            row = ineq_map[iname]
+            if col in row: acc += lv * row[col]
+        for bname, sz, Zm in verified_blocks:
+            _, vm = blk_map[bname]
+            if col in vm:
+                fm = vm[col]
+                for r in range(sz):
+                    for cc in range(sz):
+                        if fm[r][cc] != 0: acc += Zm[r][cc] * fm[r][cc]
+        require(acc == 0, f"{label}: stationarity fail at col {col}: {acc}")
+
+    return (a, b, c, d), obj, len(verified_blocks), box_pivs, min_p
+
+
+def verify_all(base_dir: Path | None = None, verify_wall: bool = True):
     t_all = time.time()
-    base_dir = Path(__file__).resolve().parent
+    if base_dir is None:
+        base_dir = Path(__file__).resolve().parent
     certs_dir = base_dir / "k26_general_certs"
 
     print("=== ZERO-SHARED-CODE PURE-STDLIB FRACTION FULL-DOMAIN VERIFICATION ===")
@@ -1016,90 +1563,77 @@ def main():
 
     # 2. Exact Rains Thm 2 domain bound at K = 26
     max_sum_r2 = -(Fraction(5, 26) - Fraction(3, 16)) / (Fraction(1, 26) - Fraction(3, 16))
-    assert max_sum_r2 == Fraction(1, 31) and max_sum_r2 < Fraction(18, 100) ** 2
+    require(max_sum_r2 == Fraction(1, 31) and max_sum_r2 < Fraction(18, 100) ** 2,
+            f"Rains Thm 2 bound check failed: {max_sum_r2}")
     print(f"[2. RAINS THM 2] sum_j r_j^2 <= {max_sum_r2} < (18/100)^2 = {Fraction(18,100)**2} VERIFIED!")
 
     # 3. Single-qubit 8x8 algebra from scratch
     R_SW, R_CY = compute_single_qubit_tables()
 
-    # 4. Replay Phase-1 56-var certificates (pure, r1 in [0, 3/100], r1 in [16/100, 18/100])
-    r0_lo, r0_hi, obj0, p0 = verify_phase1_56var_cert(base_dir / "exact_ldlt_cert_general_7_26_2_rho_0p03.json", R_SW, R_CY)
-    assert r0_lo == Fraction(0) and r0_hi == Fraction(3, 100)
-    print(f"[3A. PHASE-1 CERT] r1 in [0, 3/100]       PASS | obj={obj0:.6e} > 0, {p0} LDL^T pivots > 0, 56/56 exact 0/1!")
-    r1_lo, r1_hi, obj1, p1 = verify_phase1_56var_cert(base_dir / "exact_ldlt_cert_general_7_26_2_rho_0p16_0p18.json", R_SW, R_CY)
-    assert r1_lo == Fraction(16, 100) and r1_hi == Fraction(18, 100)
-    print(f"[3B. PHASE-1 CERT] r1 in [16/100, 18/100] PASS | obj={obj1:.6e} > 0, {p1} LDL^T pivots > 0, 56/56 exact 0/1!")
-    _, _, objp, pp = verify_phase1_56var_cert(base_dir / "exact_ldlt_cert_pure_7_26_2.json", R_SW, R_CY)
-    print(f"[3C. PURE CERT]    pure ((7,26,2))_2      PASS | obj={objp:.6e} > 0, {pp} LDL^T pivots > 0, 56/56 exact 0/1!")
+    # 2B. Auxiliary K = 80/3 3-copy wall verification (independent of the main K = 26 exclusion proof)
+    if verify_wall:
+        verify_auxiliary_3copy_wall_80_3(R_SW, R_CY)
 
-    # 5. Replay ALL 38 Phase-2 362-variable Box Certificates!
+    # 4. Replay Phase-1 56-var certificates with explicit K=26, purity, and interval binding
+    r0_lo, r0_hi, obj0, p0 = verify_phase1_56var_cert(
+        base_dir / "exact_ldlt_cert_general_7_26_2_rho_0p03.json",
+        R_SW,
+        R_CY,
+        expected_K=Fraction(26),
+        expected_pure=False,
+        expected_rho_lo=Fraction(0),
+        expected_rho_hi=Fraction(3, 100),
+    )
+    print(f"[3A. PHASE-1 CERT] r1 in [0, 3/100]       PASS | obj={obj0:.6e} > 0, {p0} LDL^T pivots > 0, 56/56 exact 0/1!")
+    r1_lo, r1_hi, obj1, p1 = verify_phase1_56var_cert(
+        base_dir / "exact_ldlt_cert_general_7_26_2_rho_0p16_0p18.json",
+        R_SW,
+        R_CY,
+        expected_K=Fraction(26),
+        expected_pure=False,
+        expected_rho_lo=Fraction(16, 100),
+        expected_rho_hi=Fraction(18, 100),
+    )
+    print(f"[3B. PHASE-1 CERT] r1 in [16/100, 18/100] PASS | obj={obj1:.6e} > 0, {p1} LDL^T pivots > 0, 56/56 exact 0/1!")
+    _, _, objp, pp = verify_phase1_56var_cert(
+        base_dir / "exact_ldlt_cert_pure_7_26_2.json",
+        R_SW,
+        R_CY,
+        expected_K=Fraction(26),
+        expected_pure=True,
+        expected_rho_lo=Fraction(0),
+        expected_rho_hi=Fraction(0),
+    )
+    print(f"[3C. PURE CONTROL] pure ((7,26,2))_2      PASS | obj={objp:.6e} > 0, {pp} LDL^T pivots > 0, 56/56 exact 0/1!")
+
+    # 5. Replay ALL 38 Phase-2 375-variable Box Certificates!
     t_mod = time.time()
     model = IndependentBoxModel(R_SW, R_CY)
     print(f"[4. 375-VAR MODEL] Reconstructed from scratch over Q in {time.time()-t_mod:.2f}s")
 
+    expected_box_names = [f"box_{i:02d}.json.gz" for i in range(38)]
     cert_files = sorted(certs_dir.glob("box_*.json.gz"))
-    assert len(cert_files) == 38, f"Expected 38 box certs, found {len(cert_files)}"
+    require(
+        [cf.name for cf in cert_files] == expected_box_names,
+        f"Expected exact 38 box certs box_00..box_37, found {[cf.name for cf in cert_files]}",
+    )
 
     verified_boxes = []
-    total_pivots = p0 + p1
+    phase1_general_pivots = p0 + p1
+    phase2_box_pivots = 0
     for cf in cert_files:
         tb = time.time()
-        with gzip.open(cf, "rt", encoding="utf-8") as gz:
-            data = json.load(gz)
-        assert data["n"] == 7 and Fraction(data["K"]) == Fraction(26)
-        a, b, c, d = Fraction(data["a"]), Fraction(data["b"]), Fraction(data["c"]), Fraction(data["d"])
-        assert Q0 <= a <= b <= Fraction(1, 3), f"{cf.name}: monotonicity precondition b <= 1/3 violated!"
-        assert Q0 <= c <= d <= b, f"{cf.name}: box ordering violated!"
-        ineq_map, blk_map = model.build_box_specific(a, b, c, d)
-
-        nu = [Fraction(s) for s in data["nu"]]
-        lam = [Fraction(s) for s in data["lam"]]
-        Z_blks = [[[Fraction(s) for s in r] for r in Zm] for Zm in data["Z_blocks"]]
-
-        obj = sum(nv * model.eq_map[en][1] for en, nv in zip(data["eq_names"], nu))
-        assert obj == Fraction(data["dual_obj"]) and obj > 0, f"{cf.name}: obj fail"
-        assert all(lv >= 0 for lv in lam), f"{cf.name}: negative lam"
-
-        box_pivs = 0
-        min_p = None
-        for bname, sz_c, Zm in zip(data["block_names"], data["block_sizes"], Z_blks):
-            sz_m, _ = blk_map[bname]
-            assert sz_c == sz_m and len(Zm) == sz_m
-            pivs = independent_ldlt_check(Zm)
-            box_pivs += len(pivs)
-            for pv in pivs:
-                if min_p is None or pv < min_p: min_p = pv
-
-        for col in range(375):
-            acc = Q0
-            for en, nv in zip(data["eq_names"], nu):
-                row, _ = model.eq_map[en]
-                if col in row: acc += nv * row[col]
-            for iname, lv in zip(data["ineq_names"], lam):
-                row = ineq_map[iname]
-                if col in row: acc += lv * row[col]
-            for bname, Zm in zip(data["block_names"], Z_blks):
-                sz, vm = blk_map[bname]
-                if col in vm:
-                    fm = vm[col]
-                    for r in range(sz):
-                        for cc in range(sz):
-                            if fm[r][cc] != 0: acc += Zm[r][cc] * fm[r][cc]
-            assert acc == 0, f"{cf.name}: stationarity fail at col {col}: {acc}"
-
+        (a, b, c, d), obj, n_blks, box_pivs, min_p = verify_single_box_cert(cf, model)
         verified_boxes.append((a, b, c, d))
-        total_pivots += box_pivs
+        phase2_box_pivots += box_pivs
         print(f"  [PASS {cf.name}] [{float(a):.4f},{float(b):.4f}]x[{float(c):.4f},{float(d):.4f}] | "
-              f"obj={float(obj):.3e}>0 | {len(Z_blks):3d} blks / {box_pivs:4d} pivs (min={float(min_p):.2e}) | "
+              f"obj={float(obj):.3e}>0 | {n_blks:3d} blks / {box_pivs:4d} pivs (min={float(min_p):.2e}) | "
               f"375/375 exact 0/1 ({time.time()-tb:.2f}s)")
 
+    main_proof_pivots = phase1_general_pivots + phase2_box_pivots
+    all_replayed_pivots = main_proof_pivots + pp
+
     # 6. EXACT 2D RATIONAL ZERO-GAP TILING PROOF OF ENTIRE DOMAIN!
-    #    Every (r1, r2) with 0 <= r2 <= r1, r1^2 + r2^2 <= 1/31 satisfies:
-    #      Case 1: r1 <= 3/100              -> covered by Phase-1 Cert A (verified above!)
-    #      Case 2: r1 >= 16/100             -> since r1 <= sqrt(1/31) < 18/100, covered by Phase-1 Cert B!
-    #      Case 3: 3/100 <= r1 <= 16/100    -> check EVERY elementary cell of [3/100,16/100]x[0,16/100]
-    #                                          intersecting {r2 <= r1, r1^2 + r2^2 <= 1/31} lies inside
-    #                                          at least one verified closed box [a, b] x [c, d]!
     xs = sorted(set([Fraction(3,100), Fraction(16,100)] + [bx[0] for bx in verified_boxes] + [bx[1] for bx in verified_boxes]))
     ys = sorted(set([Fraction(0), Fraction(16,100)] + [bx[2] for bx in verified_boxes] + [bx[3] for bx in verified_boxes]))
     n_dom_cells = 0
@@ -1107,25 +1641,32 @@ def main():
         x0, x1 = xs[i], xs[i + 1]
         for j in range(len(ys) - 1):
             y0, y1 = ys[j], ys[j + 1]
-            # Closed cell [x0, x1] x [y0, y1] intersects {y <= x, x^2 + y^2 <= 1/31} only if:
-            #   y0 <= x1  AND  x0^2 + y0^2 <= 1/31!
-            # (If y0 == x1, intersection is single point (x1, x1) which also lies in cell [x1, x2] x [x1, ...];
-            #  still require EVERY cell with y0 < x1 and x0^2 + y0^2 <= 1/31 to be completely covered!)
             if y0 >= x1:
                 continue
             if x0 * x0 + y0 * y0 > Fraction(1, 31):
                 continue
             n_dom_cells += 1
             covered = any(a <= x0 and x1 <= b and c <= y0 and y1 <= d for (a, b, c, d) in verified_boxes)
-            assert covered, f"UNCOVERED CELL: [{x0}, {x1}] x [{y0}, {y1}]!"
+            require(covered, f"UNCOVERED CELL: [{x0}, {x1}] x [{y0}, {y1}]!")
 
+    require(n_dom_cells == 283, f"Expected 283 elementary domain cells, got {n_dom_cells}")
     print(f"\n[5. ZERO-GAP 2D TILING] ALL {n_dom_cells}/{n_dom_cells} elementary rational cells covering "
           f"{{3/100 <= r1 <= 16/100, 0 <= r2 <= r1, r1^2 + r2^2 <= 1/31}} are 100% covered (ZERO holes)!")
     print(f"\n========================================================================")
     print(f"UNCONDITIONAL THEOREM CERTIFIED IN PURE STDLIB FRACTION ({time.time()-t_all:.1f}s):")
     print(f"  NO GENERAL ((7, 26, 2))_2 QUANTUM CODE EXISTS (24 <= K_max^(2)(7,2) <= 25)")
-    print(f"  40 exact rational LDL^T certificates | {total_pivots} strictly positive pivots | 0 floats!")
+    print(f"  Main general-code proof : 40 exact rational LDL^T certs (2 Phase-1 + 38 boxes) | {main_proof_pivots} pivots ({phase1_general_pivots} + {phase2_box_pivots})")
+    print(f"  Standalone pure control :  1 exact rational LDL^T cert  (pure ((7,26,2))_2)    | {pp} pivots")
+    print(f"  All replayed total      : 41 exact rational LDL^T certs                        | {all_replayed_pivots} strictly positive pivots | 0 floats!")
     print(f"========================================================================")
+
+
+def main():
+    parser = argparse.ArgumentParser(description="Independent pure-stdlib Fraction verifier for A49 ((7, 26, 2))_2 exclusion.")
+    parser.add_argument("--base-dir", type=Path, default=None, help="Directory containing Phase-1 certs and k26_general_certs/")
+    parser.add_argument("--skip-wall", action="store_true", help="Skip the auxiliary K=80/3 3-copy wall verification")
+    args = parser.parse_args()
+    verify_all(base_dir=args.base_dir, verify_wall=not args.skip_wall)
 
 
 if __name__ == '__main__':

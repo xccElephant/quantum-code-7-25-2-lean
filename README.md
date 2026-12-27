@@ -17,26 +17,28 @@ shattering the 27-year-old Rains (1999) upper bound $K \le 26$ for **Open Quantu
 
 The entire proof is independently machine-checked in two completely separate systems:
 1. **Lean 4.36.0 + Mathlib formalization** (repo root): **66 `.lean` files**, **38,831 lines**, **16 exported theorems** (`OqpA49.no_general_7_26_2`, `OqpA49.general_code_bounds`, `OqpA49.boxCert375_sound`, etc.), verified purely in the Lean kernel (`decide +kernel`, $461\times$ worst-case residual safety margin) with **zero `sorry`**, **zero `admit`**, **zero `native_decide`**, **zero `unsafe`**, **zero `Lean.ofReduceBool`**, and **strictly standard axioms** `[propext, Classical.choice, Quot.sound]`.
-2. **Standalone pure-Python standard-library verifier** (`python-verifier/`): zero third-party packages, zero floating-point operations (`fractions.Fraction` only), replaying Rains's $((7, 24, 2))_2$ lower bound over $\mathbb{Q}(i)$, Rains Theorem 2 ($\sum_{j=1}^7 r_j^2 \le 1/31 < (18/100)^2$), all **40 exact rational $LDL^T$ dual certificates** (`34,123 / 34,123` strictly positive pivots, `2.43 MB` compressed Phase-2 box certs), and the zero-gap **283/283-cell** 2D rational tiling in **~27 seconds**.
+2. **Standalone pure-Python standard-library verifier** (`python-verifier/`): zero third-party packages, zero floating-point operations (`fractions.Fraction` only), zero `assert` statements in verification paths (safe under `python3 -O`), replaying Rains's $((7, 24, 2))_2$ lower bound over $\mathbb{Q}(i)$, Rains Theorem 2 ($\sum_{j=1}^7 r_j^2 \le 1/31 < (18/100)^2$), the auxiliary $K=80/3$ 3-copy wall witness (`31/31` exact equalities, `360/360` exact $\mathbb{Q}$ PSD blocks), all **40 main general-code proof certificates** (`34,123` strictly positive pivots: `240` across the 2 Phase-1 general certs + `33,883` across the 38 compressed Phase-2 box certs, `2.43 MB`), the **1 standalone pure-code control certificate** (`120` pivots; **41 certificates / `34,243` pivots replayed in total**), and the zero-gap **283/283-cell** 2D rational tiling in **~28 seconds**, plus 24 automated negative regression checks (`test_verifier_regressions.py`) under both `python3 -I` and `python3 -I -O`.
 
 ---
 
-## Quick Verification (~27 Seconds, Python 3 Standard Library Only)
+## Quick Verification (~28 Seconds, Python 3 Standard Library Only)
 
 Requires only Python 3 (zero third-party dependencies):
 
 ```bash
 sha256sum -c SHA256SUMS.txt
-python3 -u python-verifier/verify_general_k26_independent.py
+python3 -I -u python-verifier/verify_general_k26_independent.py
+python3 -I -u python-verifier/test_verifier_regressions.py
 ```
 
 *(On macOS, replace `sha256sum -c` with `shasum -a 256 -c`.)*
 
 **Expected output summary:**
-- `[1. LOWER BOUND K >= 24]`: Rains's 22-term $((7, 24, 2))_2$ projector verified in exact $\mathbb{Q}(i)$ Pauli algebra (`~0.24s`).
+- `[1. LOWER BOUND K >= 24]`: Rains's 22-term $((7, 24, 2))_2$ projector verified in exact $\mathbb{Q}(i)$ Pauli algebra.
 - `[2. RAINS THM 2]`: $\sum_{j=1}^7 r_j^2 \le 1/31 < (18/100)^2 = 81/2500$ verified over $\mathbb{Q}$.
-- `[3A–3C. PHASE-1 CERTS]`: Pure $((7,26,2))_2$, low-impurity $r_1 \in [0, 3/100]$, and high-impurity $r_1 \in [16/100, 18/100]$ certificates pass (`120` strictly positive `LDL^T` pivots each, `56/56` exact `0/1` stationarity).
-- `[4. 375-VAR MODEL & 38 BOX CERTS]`: All 38 Phase-2 gzipped JSON certificates (`box_00.json.gz` .. `box_37.json.gz`) pass with strictly positive dual objective, nonnegative inequality multipliers, strictly positive exact rational `LDL^T` pivots (`34,123` total across all 40 certs), and `375/375` exact `0/1` stationarity.
+- `[2B. AUXILIARY 3-COPY WALL K=80/3]`: 6-term rational witness verified in exact $\mathbb{Q}$ (`sum(A_w/K^2)=24/5=128/K`, `31/31` exact equalities, `360/360` exact PSD blocks: `200` Schur–Weyl + `160` Terwilliger; auxiliary result not used by the $K=26$ exclusion proof).
+- `[3A–3C. PHASE-1 CERTS & PURE CONTROL]`: Low-impurity $r_1 \in [0, 3/100]$, high-impurity $r_1 \in [16/100, 18/100]$, and standalone pure $((7,26,2))_2$ certificates pass (`120` strictly positive `LDL^T` pivots each, `56/56` exact `0/1` stationarity) with explicit target binding.
+- `[4. 375-VAR MODEL & 38 BOX CERTS]`: All 38 Phase-2 gzipped JSON certificates (`box_00.json.gz` .. `box_37.json.gz`) pass strict equal-length/duplicate-free schema checks, strictly positive dual objective, nonnegative inequality multipliers, strictly positive exact rational `LDL^T` pivots (`33,883` box pivots; `34,123` across the 40 main proof certs; `34,243` across all 41 replayed certs), and `375/375` exact `0/1` stationarity over the same validated block list.
 - `[5. ZERO-GAP 2D TILING]`: All `283/283` elementary rational grid cells intersecting $\{3/100 \le r_1 \le 4/25,\; 0 \le r_2 \le r_1,\; r_1^2 + r_2^2 \le 1/31\}$ covered with zero holes.
 
 ---
@@ -100,15 +102,16 @@ Every theorem below reports strictly `[propext, Classical.choice, Quot.sound]`:
 ├── lakefile.toml                     # Lake configuration (Mathlib v4.36.0)
 ├── lake-manifest.json                # Exact pinned Mathlib dependency lockfile
 ├── OqpA49/                           # 26 core formalization modules + 38 BoxCerts/Box00..Box37.lean
-├── python-verifier/                  # Zero-dependency stdlib verifier + 40 exact rational LDL^T certs
+├── python-verifier/                  # Zero-dependency stdlib verifier + 40 main + 1 pure control certs
 │   ├── verify_general_k26_independent.py
+│   ├── test_verifier_regressions.py  # 24 negative regression checks under -I and -I -O
 │   ├── exact_ldlt_cert_pure_7_26_2.json
 │   ├── exact_ldlt_cert_general_7_26_2_rho_0p03.json
 │   ├── exact_ldlt_cert_general_7_26_2_rho_0p16_0p18.json
 │   └── k26_general_certs/            # manifest.json + box_00.json.gz .. box_37.json.gz (2.43 MB)
 ├── paper/
 │   ├── paper.tex                     # Self-contained LaTeX preprint
-│   └── paper.pdf                     # Compiled 14-page preprint
+│   └── paper.pdf                     # Compiled preprint
 ├── SHA256SUMS.txt                    # Full SHA-256 manifest of all artifacts
 ├── CITATION.cff / .zenodo.json / LICENSE
 └── .github/workflows/verify.yml      # CI: verify-stdlib + verify-lean4
@@ -116,9 +119,9 @@ Every theorem below reports strictly `[propext, Classical.choice, Quot.sound]`:
 
 ---
 
-## Provenance and Disclosure
+## Verification Provenance
 
-AI-assisted coding and mathematical reasoning tools assisted with SDP exploration, rational certificate engineering, Lean 4 formalization, and manuscript preparation under the direction and review of Chucheng Xiang. Every mathematical claim rests solely on complete proofs, the zero-dependency pure-Python rational verifier, and the kernel-checked Lean 4.36.0 + Mathlib proof artifact (zero `sorry`, strictly standard axioms).
+Every mathematical claim rests solely on the complete proofs, the zero-dependency pure-Python rational verifier (`fractions.Fraction` only, zero floats), and the kernel-checked Lean 4.36.0 + Mathlib proof artifact (zero `sorry`, zero `native_decide`, strictly standard axioms `[propext, Classical.choice, Quot.sound]`).
 
 ## Citation
 

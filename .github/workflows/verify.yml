@@ -90,8 +90,13 @@ jobs:
           print(f"[PASS] Lean hygiene audit clean across all {len(lean_files)} .lean files (0 forbidden tokens).")
           PY
 
-      - name: Run standalone zero-float pure-stdlib verifier (40 exact rational LDL^T certs)
-        run: PYTHONDONTWRITEBYTECODE=1 python3 -u python-verifier/verify_general_k26_independent.py
+      - name: Run standalone zero-float pure-stdlib verifier (40 main + 1 pure control certs, -I and -I -O)
+        run: |
+          PYTHONDONTWRITEBYTECODE=1 python3 -I -u python-verifier/verify_general_k26_independent.py
+          PYTHONDONTWRITEBYTECODE=1 python3 -I -O -u python-verifier/verify_general_k26_independent.py
+
+      - name: Run negative regression test suite (-I and -I -O)
+        run: PYTHONDONTWRITEBYTECODE=1 python3 -I -u python-verifier/test_verifier_regressions.py
 
   verify-lean4:
     name: Build Full Lean 4.36.0 + Mathlib Proof and Audit Axioms

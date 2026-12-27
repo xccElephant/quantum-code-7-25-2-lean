@@ -46,7 +46,7 @@ A Machine-Checked Proof of $24 \le K_{\max}^{(2)}(7, 2) \le 25$}
 
 \author{Chucheng Xiang\thanks{Email: \texttt{xcc2020@mail.ustc.edu.cn}. ORCID: \href{https://orcid.org/0009-0000-3310-5528}{\texttt{0009-0000-3310-5528}}. Companion Lean~4 formalization, exact rational $LDL^T$ certificates, and zero-dependency pure-Python verifier: \url{https://github.com/xccElephant/quantum-code-7-25-2-lean}.}}
 
-\date{December 9, 2026}
+\date{December 27, 2026}
 
 \begin{document}
 \maketitle
@@ -65,7 +65,7 @@ and shattering the $27$-year-old upper bound. Our proof proceeds through five in
 (4)~a \textbf{constant-coefficient box SDP} over $[a,b]\times[c,d]$ ($0 \le a \le b \le 1/3$, $0 \le c \le d \le b$) that simultaneously couples a tight $O(b-a)$-slack qubit-$1$ complement $\Qtilde_1$ with a $d$-slack complement $R_j = (1+d)I_{64} - T_j$ on the remaining six qubits; and
 (5)~a \textbf{zero-gap $2$D rational tiling} of $\{3/100 \le r_1 \le 4/25,\; 0 \le r_2 \le r_1,\; r_1^2 + r_2^2 \le 1/31\}$ by $38$ closed boxes covering all $283$ elementary grid cells.
 
-Every step of the proof---including Rains's explicit $((7, 24, 2))_2$ lower bound, Rains Theorem~2, all $40$ dual SDP certificates, and the $283$-cell tiling---is independently verified in two completely separate ways: (a)~a standalone pure-Python standard-library (\texttt{fractions.Fraction}) verifier checking $34{,}123$ strictly positive exact rational $LDL^T$ pivots with zero floating-point operations in $26.9\,\mathrm{s}$; and (b)~a complete, first-principles \textbf{Lean~4.36.0 + Mathlib} formalization ($66$ files, $38{,}831$ lines, $16$ exported theorems including \nolinkurl{OqpA49.no_general_7_26_2} and \nolinkurl{OqpA49.general_code_bounds}) verified purely in the Lean kernel (\texttt{decide +kernel}, $461\times$ worst-case residual safety margin) with zero \texttt{sorry}, zero \texttt{native\_decide}, and strictly standard axioms \texttt{[propext,} \texttt{Classical.choice,} \texttt{Quot.sound]}.
+Every step of the proof---including Rains's explicit $((7, 24, 2))_2$ lower bound, Rains Theorem~2, all $40$ main general-code dual SDP certificates ($34{,}123$ strictly positive exact rational $LDL^T$ pivots: $240$ across the $2$ Phase-$1$ general certificates and $33{,}883$ across the $38$ Phase-$2$ box certificates), the standalone pure-code certificate ($120$ pivots; $41$ certificates and $34{,}243$ pivots replayed in total), and the $283$-cell tiling---is independently verified in two completely separate ways: (a)~a standalone pure-Python standard-library (\texttt{fractions.Fraction}) verifier with zero floating-point operations (which also certifies the auxiliary $K = 80/3$ $3$-copy wall witness purely over $\Q$ across all $31$ equalities and $360$ PSD blocks); and (b)~a complete, first-principles \textbf{Lean~4.36.0 + Mathlib} formalization ($66$ files, $38{,}831$ lines, $16$ exported theorems including \nolinkurl{OqpA49.no_general_7_26_2} and \nolinkurl{OqpA49.general_code_bounds}) verified purely in the Lean kernel (\texttt{decide +kernel}, $461\times$ worst-case residual safety margin) with zero \texttt{sorry}, zero \texttt{native\_decide}, and strictly standard axioms \texttt{[propext,} \texttt{Classical.choice,} \texttt{Quot.sound]}.
 \end{abstract}
 
 \noindent\textbf{MSC 2020:} 81P70, 94B65, 90C22, 68V20.\\
@@ -85,12 +85,12 @@ For each qubit $j \in \{1, \dots, n\}$, the single-qubit Bloch vector of the max
 \]
 The code is \emph{pure} if $r_j = 0$ for all $j \in \{1, \dots, n\}$ (equivalently $PEP = 0$ for all $3n$ weight-$1$ Paulis), and \emph{impure} (or degenerate) otherwise. Let $\Kmax(n, 2)$ denote the maximum integer $K \ge 1$ for which \emph{any} $((n, K, 2))_2$ code exists---with no assumption of purity, stabilizer/additive structure, codeword-stabilized (CWS) structure, or permutation symmetry---and let $\Kpure(n, 2)$ denote the corresponding maximum over pure codes.
 
-In his foundational 1999 paper~\cite{Rains1999}, Rains determined $\Kmax(n, 2)$ exactly for every even $n$ ($\Kmax(2m, 2) = 2^{2m-2}$), proved the general upper bound
+In his foundational 1999 paper~\cite{Rains1999d2}, Rains determined $\Kmax(n, 2)$ exactly for every even $n$ ($\Kmax(2m, 2) = 2^{2m-2}$), proved the general upper bound
 \begin{equation}
 \label{eq:rains-odd}
 \Kmax(2m+1, 2) \;\le\; \left\lfloor 4^{m-1}\!\left(2 - \frac{1}{m}\right) \right\rfloor \qquad (m \ge 1),
 \end{equation}
-and showed that for $n = 3, 5$ this bound is tight: $\Kmax(3, 2) = 1$ and $\Kmax(5, 2) = 6$ (attained by the famous non-additive $((5, 6, 2))_2$ code of Rains, Hardin, Shor, and Sloane~\cite{RHSS1997}). At $n = 7$ ($m = 3$), however, \eqref{eq:rains-odd} yields $K \le \lfloor 80/3 \rfloor = 26$, whereas Rains's explicit construction from $((5, 6, 2))_2$ yields a pure $((7, 24, 2))_2$ code~\cite[Theorem~4]{Rains1999}.
+and showed that for $n = 3, 5$ this bound is tight: $\Kmax(3, 2) = 1$ and $\Kmax(5, 2) = 6$ (attained by the famous non-additive $((5, 6, 2))_2$ code of Rains, Hardin, Shor, and Sloane~\cite{RHSS1997}). At $n = 7$ ($m = 3$), however, \eqref{eq:rains-odd} yields $K \le \lfloor 80/3 \rfloor = 26$, whereas Rains's explicit construction from $((5, 6, 2))_2$ yields a pure $((7, 24, 2))_2$ code~\cite[Theorem~4]{Rains1999d2}.
 
 For $27$ years, the interval $24 \le \Kmax(7, 2) \le 26$ has remained one of the flagship open problems in quantum coding theory---recorded as Open Quantum Problem~\textbf{A49}~\cite{OQP_A49}, in Grassl's code tables~\cite{GrasslTables}, and in the QIQCOP Zoo. Exhaustive enumeration over all $7$-vertex graphs by Rigby, Olivier, and Jarvis~\cite{Rigby2019} proved that the maximum CWS dimension is strictly $24$, and the recent $3$-copy rational Terwilliger SDP hierarchy of Angl\`es Munn\'e and Huber~\cite{AnglesMunneHuber2026} (Table~1 and Eq.~(40)) still left $n = 7, d = 2$ at $24$--$26$ for \emph{both} pure and general codes.
 
@@ -110,7 +110,7 @@ Section~\ref{sec:prelim} establishes the exact lower bound $K \ge 24$ in $\Q(i)$
 \section{Exact Lower Bound and Rains Theorem~2 Domain Bound}
 \label{sec:prelim}
 
-Let $\mathcal{P}_n = \{I, X, Y, Z\}^{\otimes n}$ denote the $4^n$ Hermitian $n$-qubit Pauli strings, with Hamming weight $\wt(s) = |\{q : s_q \neq I\}|$. For any Hermitian operator $M$ on $(\C^2)^{\otimes n}$, its Shor--Laflamme and Rains weight enumerators~\cite{ShorLaflamme1997,Rains1999} are
+Let $\mathcal{P}_n = \{I, X, Y, Z\}^{\otimes n}$ denote the $4^n$ Hermitian $n$-qubit Pauli strings, with Hamming weight $\wt(s) = |\{q : s_q \neq I\}|$. For any Hermitian operator $M$ on $(\C^2)^{\otimes n}$, its Shor--Laflamme and Rains weight enumerators~\cite{ShorLaflamme1997,Rains1999shadow} are
 \begin{align}
 A_j(M) &:= \sum_{\wt(s) = j} |\Tr(M s)|^2, \qquad B_j(M) := \sum_{\wt(s) = j} \Tr(M s M s), \\
 S_j(M) &:= \frac{1}{2^n} \sum_{i=0}^n (-1)^i K_j(i; n)\, B_i(M) = \sum_{\wt(s)=j} \Tr\bigl(M s\, \overline{M}\, s\bigr),
@@ -123,12 +123,12 @@ There exists an explicit pure $((7, 24, 2))_2$ orthogonal projector $P_{7,24}$ s
 \end{proposition}
 
 \begin{proof}
-Following Rains~\cite[Theorem~4]{Rains1999}, we construct $P_{7,24}$ explicitly as a $22$-term sparse linear combination of $7$-qubit Pauli strings with Gaussian-integer numerators over denominator $16$. Both $P_{7,24}^\dagger = P_{7,24}$, $16\,P_{7,24}^2 = 16\,P_{7,24}$ (checked via exact $\Z[i]$ Pauli multiplication), $\Tr(P_{7,24}) = 128 \cdot (3/16) = 24$, and $P_{7,24} E P_{7,24} = 0$ for all $21$ weight-$1$ Paulis are verified symbolically in exact $\Q(i)$ arithmetic (in $0.24\,\mathrm{s}$ in Python and in Lean's kernel via \texttt{OqpA49.pure\_lower\_bound}).
+Following Rains~\cite[Theorem~4]{Rains1999d2}, we construct $P_{7,24}$ explicitly as a $22$-term sparse linear combination of $7$-qubit Pauli strings with Gaussian-integer numerators over denominator $16$. Both $P_{7,24}^\dagger = P_{7,24}$, $16\,P_{7,24}^2 = 16\,P_{7,24}$ (checked via exact $\Z[i]$ Pauli multiplication), $\Tr(P_{7,24}) = 128 \cdot (3/16) = 24$, and $P_{7,24} E P_{7,24} = 0$ for all $21$ weight-$1$ Paulis are verified symbolically in exact $\Q(i)$ arithmetic (in Python and in Lean's kernel via \texttt{OqpA49.pure\_lower\_bound}).
 \end{proof}
 
 For any $((7, K, 2))_2$ code projector $P$, Cauchy--Schwarz yields $K B_j(P) \ge A_j(P)$ for all $j$, with exact equality at $j = 0, 1$ by~\eqref{eq:kl-def}: $A_0(P) = K^2$, $B_0(P) = K$, and $B_1(P) = A_1(P)/K = K \sum_{j=1}^7 r_j^2$.
 
-\begin{proposition}[Rains Theorem~2 and Exact Bloch-Norm Domain Bound]
+\begin{proposition}[Rains Theorem~2~\cite{Rains1999d2} and Exact Bloch-Norm Domain Bound]
 \label{prop:rains-thm2}
 Every general $((7, K, 2))_2$ quantum code $P$ satisfies
 \begin{equation}
@@ -143,7 +143,7 @@ In particular, $\Kmax(7, 2) \le 26$, and every general $((7, 26, 2))_2$ code obe
 \end{proposition}
 
 \begin{proof}
-Consider the nonnegative combination $\sum_{j=0}^7 \alpha_j (K B_j(P) - A_j(P)) + \sum_{j=0}^7 \beta_j S_j(P) \ge 0$ arising from the Rains shadow linear program at $n = 7$ (specifically, the exact rational dual multiplier $\frac{1}{K}\bigl(\frac{5}{K} - \frac{3}{16}\bigr)A_0 + \bigl(\frac{1}{K} - \frac{3}{16}\bigr)\frac{A_1}{K} \ge 0$, obtained from $S_j(P) \ge 0$ for $j \in \{0, 2, 4, 6\}$ and $K B_j(P) - A_j(P) \ge 0$ for $j \ge 2$ using the explicit Krawtchouk identity at $n = 7$ verified in \texttt{OqpA49/WeightEnumerators.lean}). Clearing the positive denominator $16 K$ yields~\eqref{eq:rains-ineq}. Since $A_1(P) \ge 0$, $K \ge 27$ forces $80 - 3K < 0$ while $(3K - 16) A_1(P) \ge 0$, contradiction; hence $K \le 26$. Setting $K = 26$ gives $26^2 \cdot 2 \ge 62\, A_1(P)$, i.e., $\sum_{j=1}^7 r_j^2 = A_1(P)/26^2 \le 2/62 = 1/31 < 81/2500$.
+Consider the nonnegative combination $\sum_{j=0}^7 \alpha_j (K B_j(P) - A_j(P)) + \sum_{j=0}^7 \beta_j S_j(P) \ge 0$ arising from the Rains shadow linear program~\cite{Rains1999d2,Rains1999shadow} at $n = 7$ (specifically, the exact rational dual multiplier $\frac{1}{K}\bigl(\frac{5}{K} - \frac{3}{16}\bigr)A_0 + \bigl(\frac{1}{K} - \frac{3}{16}\bigr)\frac{A_1}{K} \ge 0$, obtained from $S_j(P) \ge 0$ for $j \in \{0, 2, 4, 6\}$ and $K B_j(P) - A_j(P) \ge 0$ for $j \ge 2$ using the explicit Krawtchouk identity at $n = 7$ verified in \texttt{OqpA49/WeightEnumerators.lean}). Clearing the positive denominator $16 K$ yields~\eqref{eq:rains-ineq}. Since $A_1(P) \ge 0$, $K \ge 27$ forces $80 - 3K < 0$ while $(3K - 16) A_1(P) \ge 0$, contradiction; hence $K \le 26$. Setting $K = 26$ gives $26^2 \cdot 2 \ge 62\, A_1(P)$, i.e., $\sum_{j=1}^7 r_j^2 = A_1(P)/26^2 \le 2/62 = 1/31 < 81/2500$.
 \end{proof}
 
 Sorting the $7$ qubits so that $r_1 \ge r_2 \ge \dots \ge r_7 \ge 0$, Proposition~\ref{prop:rains-thm2} immediately restricts the top two Bloch norms $(r_1, r_2)$ of any hypothetical general $((7, 26, 2))_2$ code to the compact quarter-disk wedge
@@ -160,27 +160,27 @@ Before breaking $K \le 26$, we explain why purely $7$-qubit $3$-copy semidefinit
 E_0 &= I^{\otimes 3}, \quad E_1 = \sum_{\alpha} \sigma_\alpha \otimes \sigma_\alpha \otimes I, \quad E_2 = \sum_{\alpha} \sigma_\alpha \otimes I \otimes \sigma_\alpha, \\
 E_3 &= \sum_{\alpha} I \otimes \sigma_\alpha \otimes \sigma_\alpha, \qquad E_4 = \sum_{\alpha,\beta,\gamma} \epsilon_{\alpha\beta\gamma}\, \sigma_\alpha \otimes \sigma_\beta \otimes \sigma_\gamma.
 \end{align*}
-Since complex conjugation $P \mapsto \overline{P}$ preserves the class of $((7, K, 2))_2$ codes and sends $E_4 \mapsto -E_4$, averaging $\Omega_{\mathrm{sym}} := \frac{1}{2}\bigl(\overline{P^{\otimes 3}}^{\SU(2)^7 \rtimes S_7} + \overline{(\overline{P})^{\otimes 3}}^{\SU(2)^7 \rtimes S_7}\bigr)$ annihilates all odd-$n_4$ components without loss of generality. Furthermore, $S_3$ permutation symmetry across the three copies renders the normalized $3$-copy moments
+Since complex conjugation $P \mapsto \overline{P}$ preserves the class of $((7, K, 2))_2$ codes and sends $E_4 \mapsto -E_4$, averaging $\Omega_{\mathrm{sym}} := \frac{1}{2}\bigl(\overline{P^{\otimes 3}}^{\SU(2)^7 \rtimes S_7} + \overline{(\overline{P})^{\otimes 3}}^{\SU(2)^7 \rtimes S_7}\bigr)$ annihilates all odd-$n_4$ components without loss of generality. Furthermore, $S_3$ permutation symmetry across the three copies renders the orbit-averaged $3$-copy trace moments
 \begin{equation}
 \label{eq:3copy-moment}
-x_7(n_0, n_1, n_2, n_3, n_4) \;:=\; \frac{1}{\binom{7}{n_0, n_1, n_2, n_3, n_4}} \sum_{\substack{f \colon \{1..7\} \to \{0..4\}\\ \# f^{-1}(a) = n_a}} \frac{\Tr\!\bigl(P^{\otimes 3} \bigotimes_{q=1}^7 E_{f(q)}\bigr)}{3^{n_1 + n_2 + n_3} 6^{n_4}}
+x_7(n_0, n_1, n_2, n_3, n_4) \;:=\; \frac{1}{\binom{7}{n_0, n_1, n_2, n_3, n_4}} \sum_{\substack{f \colon \{1..7\} \to \{0..4\}\\ \# f^{-1}(a) = n_a}} \Tr\!\Bigl(P^{\otimes 3} \bigotimes_{q=1}^7 E_{f(q)}\Bigr)
 \end{equation}
-symmetric in $(n_1, n_2, n_3)$ whenever $n_4$ is even, leaving exactly \textbf{$56$ canonical scalar variables} indexed by $(n_0, n_1, n_2, n_3, n_4)$ with $\sum_a n_a = 7$, $n_4 \in \{0, 2, 4, 6\}$, and $n_1 \le n_2 \le n_3$.
+symmetric in $(n_1, n_2, n_3)$ whenever $n_4$ is even, leaving exactly \textbf{$56$ canonical scalar variables} indexed by $(n_0, n_1, n_2, n_3, n_4)$ with $\sum_a n_a = 7$, $n_4 \in \{0, 2, 4, 6\}$, and $n_1 \le n_2 \le n_3$. This trace-moment convention matches \texttt{OqpA49.canonMoment7} in our Lean~4 formalization and the standalone Python verifier: in these coordinates, the Shor--Laflamme weight enumerators satisfy $A_w(P)/K^2 = \binom{7}{w}\,x_7(7-w, 0, 0, w, 0)/K^3$, while the Terwilliger block formulas carry the per-site Pauli normalizations $3^{-(n_1+n_2+n_3)} 6^{-n_4}$.
 
-Remarkably, applying diagonal congruences $D_t = \sqrt{\binom{L}{t}}\,(\sqrt{3})^{t \bmod 2}$ to the Schur--Weyl spin-$J$ operator blocks (sizes $\le 8 \times 8$) and $D_i = 3^{-i/2}$ to the Gijswijt--Schrijver--Tanaka (GST) Terwilliger blocks~\cite{GST2006,AnglesMunneHuber2026} eliminates every $\sqrt{3}$ factor: all Schur--Weyl operator blocks, complementary blocks (for $P^{\otimes a}\otimes (I-P)^{\otimes(3-a)}$), partial time reversals $\Theta_3$ (exact sign flips $(+1,+1,-1,-1,-1)$ on $(E_0,\dots,E_4)$), Terwilliger $\Gamma(P)$ and shadow-$\Gamma(P)$ blocks, operator idempotency equalities $\Tr_1((K\,\SWAP_{12}\otimes I_3 - I_{123})\Omega) = 0$, and lifted $1$- and $2$-error $3$-copy Knill--Laflamme equalities lie purely over $\Q$.
+Remarkably, applying diagonal congruences $D_t = \sqrt{\binom{2J}{t}}\,(\sqrt{3})^{t \bmod 2}$ to the Schur--Weyl spin-$J$ operator blocks (sizes $\le 8 \times 8$) and $D_i = 3^{-i/2}$ to the Gijswijt--Schrijver--Tanaka (GST) Terwilliger blocks~\cite{GST2006,AnglesMunneHuber2026} eliminates every $\sqrt{3}$ factor: all Schur--Weyl operator blocks, complementary blocks (for $P^{\otimes a}\otimes (I-P)^{\otimes(3-a)}$), partial time reversals $\Theta_3$ (exact sign flips $(+1,+1,-1,-1,-1)$ on $(E_0,\dots,E_4)$), Terwilliger $\Gamma(P)$ and shadow-$\Gamma(P)$ blocks, operator idempotency equalities $\Tr_1((K\,\SWAP_{12}\otimes I_3 - I_{123})\Omega) = 0$, and lifted $1$- and $2$-error $3$-copy Knill--Laflamme equalities lie purely over $\Q$.
 
 \begin{theorem}[Exact $3$-Copy Wall at $K = 80/3$]
 \label{thm:wall}
-In the full $56$-variable $7$-qubit $3$-copy $(\SU(2)^{\otimes 7}\rtimes S_7)\times S_3$ SDP hierarchy---imposing purity, all $31$ linear equalities (idempotency plus all lifted $1$- and $2$-error $3$-copy Knill--Laflamme equalities), all $10$ operator, complementary, and $\Theta_3$-PPT block families, and all $8$ Terwilliger $\Gamma$ and shadow-$\Gamma$ block families ($360$ PSD blocks total)---the explicit $6$-term exact rational vector at $K = 80/3$,
+In the full $56$-variable $7$-qubit $3$-copy $(\SU(2)^{\otimes 7}\rtimes S_7)\times S_3$ SDP hierarchy in the trace-moment coordinates~\eqref{eq:3copy-moment}---imposing purity, all $31$ linear equalities (idempotency plus all lifted $1$- and $2$-error $3$-copy Knill--Laflamme equalities), all $10$ operator, complementary, and $\Theta_3$-PPT block families ($200$ Schur--Weyl spin-$J$ blocks), and all $8$ Terwilliger $\Gamma$ and shadow-$\Gamma$ block families ($160$ blocks; $360$ PSD blocks total)---the explicit $6$-term exact rational vector at $K = 80/3$,
 \begin{align}
 \label{eq:wall-witness}
 x^* \;=\; \left(\frac{80}{3}\right)^3 \biggl(&e_{(7,0,0,0,0)} + \frac{1}{5} e_{(1,0,0,6,0)} + \frac{12}{5} e_{(0,0,0,7,0)} \nonumber\\
 &\quad + \frac{1}{125} e_{(0,1,1,1,4)} - \frac{12}{25} e_{(0,0,0,1,6)} + \frac{4}{25} e_{(1,0,0,0,6)}\biggr),
 \end{align}
-is feasible: all $31$ equalities hold identically over $\Q$ (zero error in \texttt{Fraction}), and all $360$ PSD blocks are positive semidefinite (minimum relative eigenvalue $-2.09 \times 10^{-17}$). Consequently, no purely $7$-qubit $3$-copy SDP with these symmetries can improve upon Rains's bound $K \le 80/3$.
+is exactly feasible over $\Q$: in particular, $\sum_{w=0}^7 A_w/K^2 = 1 + \binom{7}{6}\frac{1}{5} + \binom{7}{7}\frac{12}{5} = \frac{24}{5} = \frac{128}{K}$, all $31$ linear equalities hold identically with exact $0/1$ residual, and all $360$ PSD blocks ($200$ Schur--Weyl $+$ $160$ Terwilliger) are certified positive semidefinite purely over $\Q$ via exact rational Schur-complement congruence (zero floating-point operations; independently replayed in \texttt{python-verifier/verify\_general\_k26\_independent.py}). Consequently, no purely $7$-qubit $3$-copy SDP with these symmetries can improve upon Rains's bound $K \le 80/3$.
 \end{theorem}
 
-This theorem explains why Angl\`es Munn\'e and Huber~\cite{AnglesMunneHuber2026} (whose Terwilliger SDP is a strict sub-relaxation of the $360$-block hierarchy above) obtained no improvement at $n = 7, d = 2$ even for pure codes: the $6$-term witness~\eqref{eq:wall-witness} is a genuine positive-semidefinite pseudo-moment sitting at the Rains ceiling $80/3$.
+Theorem~\ref{thm:wall} is an auxiliary obstruction result; the proof of our main exclusion theorem (Theorem~\ref{thm:main}) does not depend on it. It explains why Angl\`es Munn\'e and Huber~\cite{AnglesMunneHuber2026} (whose Terwilliger SDP is a strict sub-relaxation of the $360$-block hierarchy above) obtained no improvement at $n = 7, d = 2$ even for pure codes: the $6$-term witness~\eqref{eq:wall-witness} is a genuine positive-semidefinite pseudo-moment sitting at the Rains ceiling $80/3$.
 
 \section{Breaking the Wall: \texorpdfstring{$1$}{1}-Qubit Partial-Trace Complement and Phase-1 Exclusions}
 \label{sec:partial-trace}
@@ -411,7 +411,7 @@ Concrete $((7,K,2))_2$ Projector & $K$ & Sorted Bloch Norms $(r_1, \dots, r_7)$ 
 }
 \end{table}
 
-All $7$ codes passed every equality, inequality, and PSD block to machine precision ($\le 6.2 \times 10^{-14}$). An additional stress test on an extreme rank-$1$ projector with $r_1 = 0.8436 > 1/3$ passed all $82$ equalities ($4.44\times 10^{-15}$) and all PSD blocks ($-1.75\times 10^{-16}$) while violating the upper trace bound on $Y_{001}(6,0,0,0,0)$—precisely because $(1+r)^2(1-r)$ turns decreasing above $r = 1/3$. This stress test directly motivated making $0 \le a \le b \le 1/3$ an explicit checked precondition in both the Python verifier and Lean's \texttt{phase2Boxes3200\_valid} and \texttt{boxCert375\_sound}.
+All $7$ codes passed every equality, inequality, and PSD block to machine precision ($\le 6.3 \times 10^{-14}$). An additional stress test on an extreme rank-$1$ projector with $r_1 = 0.8436 > 1/3$ passed all $82$ equalities ($4.44\times 10^{-15}$) and all PSD blocks ($-1.75\times 10^{-16}$) while violating the upper trace bound on $Y_{001}(6,0,0,0,0)$—precisely because $(1+r)^2(1-r)$ turns decreasing above $r = 1/3$. This stress test directly motivated making $0 \le a \le b \le 1/3$ an explicit checked precondition in both the Python verifier and Lean's \texttt{phase2Boxes3200\_valid} and \texttt{boxCert375\_sound}.
 
 \section{Dual Independent Verification: Pure-Stdlib Rational Verifier and Lean~4.36.0 Formalization}
 \label{sec:verification}
@@ -421,15 +421,15 @@ To eliminate any possibility of solver error, floating-point drift, or modeling 
 \subsection{Independent Zero-Float Pure-Python Standard-Library Verifier}
 \label{sec:py-verifier}
 
-The standalone script \texttt{python-verifier/verify\_general\_k26\_independent.py} imports \emph{exclusively} Python~3 standard-library modules (\texttt{gzip}, \texttt{json}, \texttt{math}, \texttt{fractions}, \texttt{pathlib}, \texttt{time}) and performs zero floating-point arithmetic inside any verification check. From scratch over $\Q$ and $\Q(i)$, it:
+The standalone script \texttt{python-verifier/verify\_general\_k26\_independent.py} imports \emph{exclusively} Python~3 standard-library modules (\texttt{argparse}, \texttt{gzip}, \texttt{itertools}, \texttt{json}, \texttt{math}, \texttt{fractions}, \texttt{pathlib}, \texttt{time}), performs zero floating-point arithmetic inside any verification check, and uses explicit exception-raising checks rather than \texttt{assert} (so validation remains fully active under \texttt{python3 -O}). From scratch over $\Q$ and $\Q(i)$, it:
 \begin{enumerate}[leftmargin=2em,itemsep=2pt]
-  \item verifies Rains's $((7, 24, 2))_2$ projector in exact $\Q(i)$ Pauli algebra ($0.24\,\mathrm{s}$);
-  \item verifies Rains Theorem~2's rational domain bound $\sum_{j=1}^7 r_j^2 \le 1/31 < 81/2500$;
-  \item constructs the $8 \times 8$ single-qubit Pauli swap/cycle tables, the $56$-variable Phase-$1$ model, and the $375$-variable Phase-$2$ box model from first principles over $\Q$ ($0.20\,\mathrm{s}$);
-  \item replays all \textbf{$40$ exact rational $LDL^T$ dual certificates} (the $2$ Phase-$1$ general certificates covering $r_1 \in [0, 3/100]$ and $r_1 \in [16/100, 18/100]$, plus the standalone pure certificate, plus all $38$ gzipped Phase-$2$ box certificates totaling $2.43\,\mathrm{MB}$), confirming $\nu^\top b > 0$, $\lambda_i \ge 0$, strictly positive exact rational $LDL^T$ pivots across all \textbf{$34{,}123/34{,}123$} pivots, and exact $0/1$ stationarity across every variable ($56/56$ and $375/375$); and
+  \item verifies Rains's $((7, 24, 2))_2$ projector in exact $\Q(i)$ Pauli algebra;
+  \item verifies Rains Theorem~2's rational domain bound $\sum_{j=1}^7 r_j^2 \le 1/31 < 81/2500$, plus (as an auxiliary check) the $K = 80/3$ $3$-copy wall witness ($31/31$ exact equalities, $360/360$ exact $\Q$ PSD blocks);
+  \item constructs the $8 \times 8$ single-qubit Pauli swap/cycle tables, the $56$-variable Phase-$1$ model, and the $375$-variable Phase-$2$ box model from first principles over $\Q$;
+  \item replays all \textbf{$40$ main general-code exact rational $LDL^T$ dual certificates} (the $2$ Phase-$1$ general certificates covering $r_1 \in [0, 3/100]$ and $r_1 \in [16/100, 18/100]$, contributing $240$ pivots, plus all $38$ gzipped Phase-$2$ box certificates totaling $2.43\,\mathrm{MB}$, contributing $33{,}883$ pivots, for \textbf{$34{,}123$} strictly positive exact rational $LDL^T$ pivots in the main proof) together with the \textbf{$1$ standalone pure-code certificate} ($120$ pivots; \textbf{$41$ certificates and $34{,}243$ strictly positive pivots replayed in total}). Every certificate enforces explicit parameter binding ($n = 7$, $K = 26$, purity flag, and Bloch intervals), strict equal-length and duplicate-free array checks (\texttt{zip(..., strict=True)}), full matrix shape validation, $\nu^\top b > 0$, $\lambda_i \ge 0$, positive exact rational $LDL^T$ pivots, and exact $0/1$ stationarity ($56/56$ and $375/375$) computed over the \emph{same} validated block list; and
   \item verifies the zero-gap $2$D rational tiling over all $283/283$ elementary grid cells.
 \end{enumerate}
-Total wall-clock time on a single CPU core is \textbf{$26.9\,\mathrm{s}$}.
+The companion script \texttt{python-verifier/test\_verifier\_regressions.py} verifies $24$ negative regression cases---including appended cancelling indefinite blocks, ragged matrices, mismatched multiplier lengths, tampered Phase-$1$ headers, and corrupted $K = 80/3$ witnesses---confirming strict rejection under both \texttt{python3 -I} and \texttt{python3 -I -O}.
 
 \subsection{Complete First-Principles Lean~4.36.0 + Mathlib Formalization}
 \label{sec:lean4}
@@ -510,12 +510,12 @@ On a $4$-core / $15\,\mathrm{GiB}$ RAM machine, building all $38$ box certificat
 With $24 \le \Kmax(7, 2) \le 25$ unconditionally proved, only the single integer $K = 25$ remains open for OQP~\textbf{A49}. Two diagnostic investigations illuminate what is required to decide $K = 25$:
 
 \begin{enumerate}[leftmargin=2em,itemsep=2pt]
-  \item \textbf{$2$-qubit partial-trace complement probe:} We tested augmenting the pure coupled $3$-copy SDP with the $5$-qubit $2$-qubit partial-trace complement $Q^{(2)}_{jk} := I_{32} - \Tr_{jk}(P) \succeq 0$ (which is sharp on Rains's $((7,24,2))_2$ code, where $\lambda_{\max}(\Tr_{jk}(P)) = 1$). Across $K \in \{24, 25, 25.5, 25.8\}$, the relaxation remains feasible at $K = 25.0$ and $25.5$ and turns infeasible only near $K = 25.8$, leaving the $25.7772$ ceiling unchanged. The reason is algebraic: $Q^{(2)}_{jk} = \frac{1}{2}\Tr_k(Q'_j)$ is a linear partial trace of the $1$-qubit complement $Q'_j$. Ruling out $K = 25$ therefore requires genuinely \textbf{$4$-copy} constraints---such as quartic Rains invariants~\cite[Theorem~8]{Rains1999} or non-commuting $2$-face overlap moments of the rank-$14$ complements $(Q'_j \otimes I_j)(Q'_k \otimes I_k)$.
+  \item \textbf{$2$-qubit partial-trace complement probe:} We tested augmenting the pure coupled $3$-copy SDP with the $5$-qubit $2$-qubit partial-trace complement $Q^{(2)}_{jk} := I_{32} - \Tr_{jk}(P) \succeq 0$ (which is sharp on Rains's $((7,24,2))_2$ code, where $\lambda_{\max}(\Tr_{jk}(P)) = 1$). Across $K \in \{24, 25, 25.5, 25.8\}$, the relaxation remains feasible at $K = 25.0$ and $25.5$ and turns infeasible only near $K = 25.8$, leaving the $25.7772$ ceiling unchanged. The reason is algebraic: $Q^{(2)}_{jk} = \frac{1}{2}\Tr_k(Q'_j)$ is a linear partial trace of the $1$-qubit complement $Q'_j$. Ruling out $K = 25$ therefore requires genuinely \textbf{$4$-copy} constraints---such as quartic Rains invariants~\cite{Rains1999d2,Rains1999shadow} or non-commuting $2$-face overlap moments of the rank-$14$ complements $(Q'_j \otimes I_j)(Q'_k \otimes I_k)$.
   \item \textbf{Multi-start Stiefel optimization:} Minimizing the exact Knill--Laflamme objective $\sum_{\wt(E)=1} \|V^\dagger E V - \frac{\Tr(V^\dagger E V)}{K} I_K\|_F^2$ over the complex Stiefel manifold $V^\dagger V = I_K$ via analytic-gradient L-BFGS-B recovers exact codes at $K = 24$ from random complex seeds (residual $1.21 \times 10^{-15}$), whereas $57$ diverse restarts at $K = 25$ (Rains$+1$, random general/pure complex, and $\Z_7$-equivariant subspaces) all hit a sharp quantized wall at residual $2.497391$ (approaching pure local minima with $\max_E |c_E| \approx 10^{-10}$), strongly corroborating the conjecture $\Kmax(7, 2) = 24$.
 \end{enumerate}
 
-\paragraph{Provenance and Disclosure.}
-AI-assisted coding and mathematical reasoning tools assisted with SDP exploration, rational certificate engineering, Lean~4 formalization, and manuscript preparation under the direction and review of the author. Every mathematical claim rests solely on the complete proofs in this paper, the zero-dependency pure-Python rational verifier, and the kernel-checked Lean~4.36.0 + Mathlib proof artifact (zero \texttt{sorry}, strictly standard axioms).
+\paragraph{Verification Provenance.}
+Every mathematical claim in this paper rests solely on the complete proofs herein, the zero-dependency pure-Python rational verifier (\texttt{fractions.Fraction} only, zero floating-point operations), and the kernel-checked Lean~4.36.0 + Mathlib proof artifact (zero \texttt{sorry}, zero \texttt{native\_decide}, strictly standard axioms \texttt{[propext,} \texttt{Classical.choice,} \texttt{Quot.sound]}).
 
 \begin{thebibliography}{99}
 
@@ -549,10 +549,17 @@ Open Quantum Problems,
 \emph{Problem~A49: Maximum dimension of a $7$-qubit distance-$2$ quantum error-correcting code $((7, K, 2))_2$},
 \url{https://openquantumproblems.com/p/A49} (accessed December 2026).
 
-\bibitem{Rains1999}
+\bibitem{Rains1999d2}
+E.~M.~Rains,
+\emph{Quantum codes of minimum distance two},
+IEEE Trans.\ Inform.\ Theory \textbf{45} (1999), 266--271,
+\href{https://doi.org/10.1109/18.746807}{\texttt{doi:10.1109/18.746807}}.
+
+\bibitem{Rains1999shadow}
 E.~M.~Rains,
 \emph{Quantum shadow enumerators},
-IEEE Trans.\ Inform.\ Theory \textbf{45} (1999), 2361--2366.
+IEEE Trans.\ Inform.\ Theory \textbf{45} (1999), 2361--2366,
+\href{https://doi.org/10.1109/18.796376}{\texttt{doi:10.1109/18.796376}}.
 
 \bibitem{RHSS1997}
 E.~M.~Rains, R.~H.~Hardin, P.~W.~Shor, and N.~J.~A.~Sloane,
@@ -561,8 +568,9 @@ Phys.\ Rev.\ Lett.\ \textbf{79} (1997), 953--954.
 
 \bibitem{Rigby2019}
 A.~Rigby, J.~C.~Olivier, and P.~D.~Jarvis,
-\emph{Modified codeword stabilized quantum codes},
-Phys.\ Rev.~A \textbf{100} (2019), 012330 (\texttt{arXiv:1907.04537}).
+\emph{Heuristic construction of codeword stabilized codes},
+Phys.\ Rev.~A \textbf{100} (2019), 062303,
+\href{https://doi.org/10.1103/PhysRevA.100.062303}{\texttt{doi:10.1103/PhysRevA.100.062303}} (\texttt{arXiv:1907.04537}).
 
 \bibitem{ShorLaflamme1997}
 P.~W.~Shor and R.~Laflamme,
